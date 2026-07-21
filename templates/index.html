@@ -49,13 +49,19 @@
       <p class="lead">Documents and images are processed on this machine.</p>
       <div id="drop" class="drop">
         <strong>Drop a document or image here</strong>
-        <span class="small">or choose a file from your Mac</span><br>
+        <span class="small">or choose a file from this computer</span><br>
         <button type="button">Choose file</button>
         <input id="file" type="file" hidden accept=".pdf,.docx,.doc,.pptx,.ppt,.xlsx,.xls,.html,.htm,.csv,.json,.xml,.txt,.md,.jpg,.jpeg,.png,.webp,.bmp,.tif,.tiff">
       </div>
       <div class="ocr">
         <div><span class="ocr-title">Local image OCR</span><span class="ready">{{ 'Ready' if ocr_capabilities.available else 'Unavailable' }}</span><div id="ocrStatus" class="small"></div></div>
-        <label>OCR engine<br><select id="engine" {% if not ocr_capabilities.available %}disabled{% endif %}><option value="auto">Auto · recommended</option><option value="unlimited">Unlimited-OCR · MLX Int4</option><option value="tesseract">Tesseract · fast fallback</option></select></label>
+        <label>OCR engine<br><select id="engine" {% if not ocr_capabilities.available %}disabled{% endif %}>
+          <option value="auto">Auto · recommended</option>
+          {% if ocr_capabilities.unlimited_available %}<option value="unlimited">Unlimited-OCR · Apple MLX Int4</option>{% endif %}
+          {% if ocr_capabilities.rapidocr_cuda_available %}<option value="rapidocr-gpu">RapidOCR Small · NVIDIA CUDA</option>{% endif %}
+          {% if ocr_capabilities.rapidocr_available %}<option value="rapidocr-cpu">RapidOCR Small · CPU</option>{% endif %}
+          {% if ocr_capabilities.tesseract_available %}<option value="tesseract">Tesseract · CPU fallback</option>{% endif %}
+        </select></label>
       </div>
       <div class="meta">Maximum file size: {{ max_file_size_mb }} MB<div class="chips"><span class="chip">PDF</span><span class="chip">Word</span><span class="chip">PowerPoint</span><span class="chip">Excel</span><span class="chip">HTML / Data</span><span class="chip">Text</span><span class="chip image">Images + OCR</span></div></div>
     </div>
@@ -70,6 +76,8 @@
     const imageExt=new Set(['jpg','jpeg','png','webp','bmp','tif','tiff']);
     const status=[];
     if(caps.unlimited_available) status.push(`Unlimited-OCR ${caps.model_cached?'cached':'downloads on first use'}`);
+    if(caps.rapidocr_cuda_available) status.push('RapidOCR NVIDIA CUDA ready');
+    else if(caps.rapidocr_available) status.push('RapidOCR CPU ready');
     if(caps.tesseract_available) status.push('Tesseract ready');
     document.getElementById('ocrStatus').textContent=status.join(' · ')||'Run the installer to add OCR.';
     fetch('/cleanup',{method:'POST'}).catch(()=>{});

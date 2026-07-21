@@ -17,3 +17,25 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - run: python -m compileall -q app.py converter_service.py local_ocr.py mcp_server.py
       - run: bash -n install.sh install-mcp.sh scripts/bootstrap.sh
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -v
+      - name: Parse PowerShell installers and controls
+        shell: powershell
+        run: |
+          $scripts = @(
+            'install.ps1', 'install-mcp.ps1', 'start.ps1', 'stop.ps1',
+            'restart.ps1', 'status.ps1', 'uninstall.ps1',
+            'scripts/bootstrap.ps1'
+          )
+          foreach ($script in $scripts) {
+            [void][scriptblock]::Create((Get-Content -Raw $script))
+          }
