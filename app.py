@@ -38,6 +38,23 @@ def allowed_file(filename: str) -> bool:
     return Path(filename).suffix.lower().lstrip(".") in SUPPORTED_EXTENSIONS
 
 
+def sanitize_uploaded_name(filename: str) -> str:
+    """Return a filesystem-safe filename that preserves the original extension.
+
+    ``werkzeug.utils.secure_filename`` strips any character that is not ASCII,
+    which means non-ASCII stems (e.g. ``中文文件``) collapse to an empty string
+    and the suffix is dropped too. Downstream tools like MarkItDown rely on the
+    suffix to pick the right converter, so we sanitize the stem and reattach a
+    suffix we already validated against :data:`SUPPORTED_EXTENSIONS`.
+    """
+    extension = Path(filename).suffix.lower()
+    if extension.startswith(".") and extension.lstrip(".").lower() in SUPPORTED_EXTENSIONS:
+        safe_stem = secure_filename(Path(filename).stem) or "file"
+        return f"{safe_stem}{extension}"
+    safe_name = secure_filename(filename)
+    return safe_name or "file"
+
+
 @app.get("/")
 def index():
     return render_template(
@@ -80,7 +97,7 @@ def convert_file():
         if engine not in OCR_ENGINES:
             return jsonify({"error": "Unknown OCR engine."}), 400
 
-        safe_name = secure_filename(uploaded.filename)
+        safe_name = sanitize_uploaded_name(uploaded.filename)
         input_path = UPLOAD_DIR / f"{uuid.uuid4()}_{safe_name}"
         uploaded.save(input_path)
         if input_path.stat().st_size > MAX_FILE_SIZE_BYTES:
@@ -115,10 +132,11 @@ def convert_file():
 @app.get("/download/<filename>")
 def download_file(filename: str):
     safe_name = secure_filename(filename)
-    path = UPLOAD_DIR / safe_name
-    if safe_name != filename or not path.is_file():
+    # ``secure_filename`` collapses an all-non-ASCII input to an empty string,
+    # which would otherwise compare equal to itself and let the request through.
+    if not safe_name or safe_name != filename or not Path(UPLOAD_DIR, safe_name).is_file():
         return jsonify({"error": "File not found."}), 404
-    return send_file(path, as_attachment=True, download_name=Path(safe_name).name)
+    return send_file(UPLOAD_DIR / safe_name, as_attachment=True, download_name=safe_name)
 
 
 @app.post("/cleanup")
