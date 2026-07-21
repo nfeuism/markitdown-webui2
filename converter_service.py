@@ -1,0 +1,75 @@
+"""Shared document conversion service for the WebUI and MCP server."""
+
+from __future__ import annotations
+
+import mimetypes
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+from markitdown import MarkItDown
+
+from local_ocr import IMAGE_EXTENSIONS, LocalOcrImageConverter, OCR_ENGINES
+
+DOCUMENT_EXTENSIONS = {
+    "pdf",
+    "docx",
+    "doc",
+    "pptx",
+    "ppt",
+    "xlsx",
+    "xls",
+    "html",
+    "htm",
+    "csv",
+    "json",
+    "xml",
+    "txt",
+    "md",
+}
+SUPPORTED_EXTENSIONS = DOCUMENT_EXTENSIONS | IMAGE_EXTENSIONS
+
+
+@dataclass(frozen=True)
+class ConversionOutput:
+    markdown: str
+    source_path: str
+    mime_type: str
+    ocr_engine: str | None
+
+    def to_dict(self) -> dict[str, str | None]:
+        return asdict(self)
+
+
+def is_supported(path: str | Path) -> bool:
+    return Path(path).suffix.lower().lstrip(".") in SUPPORTED_EXTENSIONS
+
+
+def convert_path(path: str | Path, ocr_engine: str = "auto") -> ConversionOutput:
+    """Convert one local file to Markdown with local OCR for image inputs."""
+    source = Path(path).expanduser().resolve()
+    if not source.is_file():
+        raise FileNotFoundError(f"File does not exist: {source}")
+    if not is_supported(source):
+        raise ValueError(f"Unsupported file type: {source.suffix or '(none)'}")
+    if ocr_engine not in OCR_ENGINES:
+        raise ValueError(f"Unknown OCR engine: {ocr_engine}")
+
+    extension = source.suffix.lower().lstrip(".")
+    image_converter = None
+    markitdown = MarkItDown(enable_plugins=False)
+    if extension in IMAGE_EXTENSIONS:
+        image_converter = LocalOcrImageConverter(engine=ocr_engine)
+        markitdown.register_converter(image_converter, priority=-1.0)
+
+    result = markitdown.convert(str(source))
+    markdown = result.text_content.strip()
+    if not markdown:
+        raise RuntimeError("Conversion returned empty Markdown")
+
+    mime_type = mimetypes.guess_type(source.name)[0] or "application/octet-stream"
+    return ConversionOutput(
+        markdown=markdown,
+        source_path=str(source),
+        mime_type=mime_type,
+        ocr_engine=image_converter.last_engine if image_converter else None,
+    )

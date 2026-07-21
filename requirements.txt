@@ -1,0 +1,4 @@
+Flask==3.0.0
+markitdown[all]==0.1.5
+mcp>=1.12,<2
+werkzeug==3.0.1

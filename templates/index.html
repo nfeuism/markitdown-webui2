@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MarkItDown WebUI 2</title>
+  <style>
+    :root { color-scheme: light; --ink:#172033; --muted:#667085; --blue:#2563eb; --line:#dbe2ea; --soft:#f4f7fb; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; font:15px/1.5 ui-sans-serif,system-ui,-apple-system,sans-serif; color:var(--ink); background:#eef3f9; }
+    header { background:#fff; border-bottom:1px solid var(--line); }
+    .bar,.shell { width:min(960px,calc(100% - 32px)); margin:auto; }
+    .bar { min-height:70px; display:flex; align-items:center; justify-content:space-between; gap:20px; }
+    .brand { font-weight:750; font-size:20px; letter-spacing:-.02em; }
+    .tagline { color:var(--muted); font-size:13px; }
+    main { padding:38px 0 56px; }
+    .card { background:#fff; border:1px solid var(--line); border-radius:18px; padding:28px; box-shadow:0 10px 35px rgba(36,52,78,.08); }
+    h1 { margin:0 0 5px; font-size:26px; letter-spacing:-.025em; }
+    .lead { margin:0 0 24px; color:var(--muted); }
+    .drop { border:2px dashed #bdc9d8; border-radius:14px; padding:54px 24px; text-align:center; background:#fbfdff; cursor:pointer; transition:.18s ease; }
+    .drop.drag,.drop:hover { border-color:var(--blue); background:#f2f7ff; }
+    .drop strong { display:block; font-size:17px; margin-bottom:6px; }
+    button,.button { border:0; border-radius:9px; padding:10px 16px; background:var(--blue); color:#fff; font-weight:650; cursor:pointer; text-decoration:none; display:inline-block; }
+    .drop button { margin-top:15px; }
+    .ocr { margin-top:18px; padding:16px; border:1px solid #cfe0fb; background:#f1f6ff; border-radius:12px; display:flex; align-items:center; justify-content:space-between; gap:20px; }
+    .ocr-title { font-weight:700; }
+    .ready { color:#067647; font-size:12px; margin-left:6px; }
+    .small { color:var(--muted); font-size:12px; margin-top:3px; }
+    select { min-width:220px; padding:10px 12px; border:1px solid #b8c4d3; border-radius:8px; background:#fff; color:var(--ink); }
+    .meta { margin-top:18px; color:var(--muted); font-size:13px; }
+    .chips { display:flex; flex-wrap:wrap; gap:7px; margin-top:8px; }
+    .chip { padding:4px 9px; border-radius:6px; background:var(--soft); color:#475467; }
+    .chip.image { color:#175cd3; background:#eaf2ff; }
+    section.state { margin-top:18px; padding:18px; border-radius:12px; border:1px solid var(--line); background:#fff; }
+    .hidden { display:none !important; }
+    .error { color:#b42318; background:#fff4f2 !important; border-color:#fecdca !important; }
+    pre { max-height:320px; overflow:auto; padding:16px; border-radius:9px; background:#101828; color:#e4e7ec; white-space:pre-wrap; word-break:break-word; }
+    .result-head { display:flex; justify-content:space-between; align-items:center; gap:16px; }
+    .spinner { width:18px; height:18px; border:2px solid #cdd8e7; border-top-color:var(--blue); border-radius:50%; animation:spin .7s linear infinite; display:inline-block; vertical-align:-4px; margin-right:8px; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+    @media (max-width:680px) { .tagline{display:none}.card{padding:20px}.ocr{align-items:stretch;flex-direction:column}select{width:100%}.result-head{align-items:flex-start;flex-direction:column} }
+  </style>
+</head>
+<body>
+  <header><div class="bar"><div class="brand">MarkItDown WebUI 2</div><div class="tagline">Local documents, local OCR, agent-ready MCP</div></div></header>
+  <main class="shell">
+    <div class="card">
+      <h1>Convert files to Markdown</h1>
+      <p class="lead">Documents and images are processed on this machine.</p>
+      <div id="drop" class="drop">
+        <strong>Drop a document or image here</strong>
+        <span class="small">or choose a file from your Mac</span><br>
+        <button type="button">Choose file</button>
+        <input id="file" type="file" hidden accept=".pdf,.docx,.doc,.pptx,.ppt,.xlsx,.xls,.html,.htm,.csv,.json,.xml,.txt,.md,.jpg,.jpeg,.png,.webp,.bmp,.tif,.tiff">
+      </div>
+      <div class="ocr">
+        <div><span class="ocr-title">Local image OCR</span><span class="ready">{{ 'Ready' if ocr_capabilities.available else 'Unavailable' }}</span><div id="ocrStatus" class="small"></div></div>
+        <label>OCR engine<br><select id="engine" {% if not ocr_capabilities.available %}disabled{% endif %}><option value="auto">Auto · recommended</option><option value="unlimited">Unlimited-OCR · MLX Int4</option><option value="tesseract">Tesseract · fast fallback</option></select></label>
+      </div>
+      <div class="meta">Maximum file size: {{ max_file_size_mb }} MB<div class="chips"><span class="chip">PDF</span><span class="chip">Word</span><span class="chip">PowerPoint</span><span class="chip">Excel</span><span class="chip">HTML / Data</span><span class="chip">Text</span><span class="chip image">Images + OCR</span></div></div>
+    </div>
+    <section id="loading" class="state hidden"><span class="spinner"></span><strong>Converting locally…</strong><div id="loadingText" class="small"></div></section>
+    <section id="error" class="state error hidden"></section>
+    <section id="result" class="state hidden"><div class="result-head"><div><strong>Markdown is ready</strong><div id="resultMeta" class="small"></div></div><a id="download" class="button">Download Markdown</a></div><pre id="preview"></pre></section>
+  </main>
+  <script>
+    const caps={{ ocr_capabilities|tojson }};
+    const drop=document.getElementById('drop'), fileInput=document.getElementById('file'), engine=document.getElementById('engine');
+    const loading=document.getElementById('loading'), errorBox=document.getElementById('error'), result=document.getElementById('result');
+    const imageExt=new Set(['jpg','jpeg','png','webp','bmp','tif','tiff']);
+    const status=[];
+    if(caps.unlimited_available) status.push(`Unlimited-OCR ${caps.model_cached?'cached':'downloads on first use'}`);
+    if(caps.tesseract_available) status.push('Tesseract ready');
+    document.getElementById('ocrStatus').textContent=status.join(' · ')||'Run the installer to add OCR.';
+    fetch('/cleanup',{method:'POST'}).catch(()=>{});
+    const choose=()=>fileInput.click();
+    drop.addEventListener('click',choose);
+    for(const name of ['dragenter','dragover']) drop.addEventListener(name,e=>{e.preventDefault();drop.classList.add('drag');});
+    for(const name of ['dragleave','drop']) drop.addEventListener(name,e=>{e.preventDefault();drop.classList.remove('drag');});
+    drop.addEventListener('drop',e=>e.dataTransfer.files[0]&&convert(e.dataTransfer.files[0]));
+    fileInput.addEventListener('change',()=>fileInput.files[0]&&convert(fileInput.files[0]));
+    async function convert(file){
+      const ext=file.name.split('.').pop().toLowerCase(), isImage=imageExt.has(ext);
+      if(file.size>{{ max_file_size_bytes }}) return fail('File exceeds the {{ max_file_size_mb }} MB limit.');
+      if(isImage&&!caps.available) return fail('Local OCR is not installed. Run the one-command installer again.');
+      result.classList.add('hidden'); errorBox.classList.add('hidden'); loading.classList.remove('hidden');
+      document.getElementById('loadingText').textContent=isImage?'Running the selected local OCR engine.':'Reading document structure.';
+      const data=new FormData(); data.append('file',file); data.append('ocr_engine',engine.value);
+      try { const response=await fetch('/convert',{method:'POST',body:data}); const body=await response.json(); if(!response.ok) throw new Error(body.error||'Conversion failed'); show(body); }
+      catch(error){ fail(error.message); } finally { loading.classList.add('hidden'); fileInput.value=''; }
+    }
+    function fail(message){errorBox.textContent=message;errorBox.classList.remove('hidden');result.classList.add('hidden');}
+    function show(body){document.getElementById('preview').textContent=body.content_preview;document.getElementById('resultMeta').textContent=[body.file_type,body.ocr_engine].filter(Boolean).join(' · ');document.getElementById('download').href=body.download_url;errorBox.classList.add('hidden');result.classList.remove('hidden');}
+  </script>
+</body>
+</html>

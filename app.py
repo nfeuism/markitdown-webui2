@@ -1,0 +1,136 @@
+"""Local WebUI for document and image-to-Markdown conversion."""
+
+from __future__ import annotations
+
+import os
+import time
+import uuid
+from pathlib import Path
+from threading import Lock
+
+from flask import Flask, jsonify, render_template, request, send_file, url_for
+from werkzeug.exceptions import RequestEntityTooLarge
+from werkzeug.utils import secure_filename
+
+from converter_service import SUPPORTED_EXTENSIONS, convert_path
+from local_ocr import IMAGE_EXTENSIONS, OCR_ENGINES, get_ocr_capabilities
+
+
+def positive_int_env(name: str, default: int) -> int:
+    try:
+        value = int(os.getenv(name, str(default)))
+        return value if value > 0 else default
+    except ValueError:
+        return default
+
+
+app = Flask(__name__, template_folder="templates")
+MAX_FILE_SIZE_MB = positive_int_env("MAX_FILE_SIZE_MB", 500)
+MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
+CLEANUP_AGE_HOURS = positive_int_env("CLEANUP_AGE_HOURS", 1)
+UPLOAD_DIR = Path(os.getenv("MARKITDOWN_UPLOAD_DIR", "uploads")).resolve()
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+app.config["MAX_CONTENT_LENGTH"] = MAX_FILE_SIZE_BYTES + 2 * 1024 * 1024
+conversion_lock = Lock()
+
+
+def allowed_file(filename: str) -> bool:
+    return Path(filename).suffix.lower().lstrip(".") in SUPPORTED_EXTENSIONS
+
+
+@app.get("/")
+def index():
+    return render_template(
+        "index.html",
+        max_file_size_mb=MAX_FILE_SIZE_MB,
+        max_file_size_bytes=MAX_FILE_SIZE_BYTES,
+        ocr_capabilities=get_ocr_capabilities(),
+    )
+
+
+@app.get("/health")
+def health():
+    return jsonify({"status": "ok", "ocr": get_ocr_capabilities()})
+
+
+@app.get("/api/ocr-capabilities")
+def ocr_capabilities():
+    return jsonify(get_ocr_capabilities())
+
+
+@app.errorhandler(RequestEntityTooLarge)
+def file_too_large(_error):
+    return jsonify({"error": f"File exceeds the {MAX_FILE_SIZE_MB} MB limit."}), 413
+
+
+@app.post("/convert")
+def convert_file():
+    if not conversion_lock.acquire(blocking=False):
+        return jsonify({"error": "Another conversion is running. Try again shortly."}), 429
+
+    input_path: Path | None = None
+    try:
+        uploaded = request.files.get("file")
+        if uploaded is None or not uploaded.filename:
+            return jsonify({"error": "Choose a file first."}), 400
+        if not allowed_file(uploaded.filename):
+            return jsonify({"error": "This file type is not supported."}), 400
+
+        engine = request.form.get("ocr_engine", "auto").lower()
+        if engine not in OCR_ENGINES:
+            return jsonify({"error": "Unknown OCR engine."}), 400
+
+        safe_name = secure_filename(uploaded.filename)
+        input_path = UPLOAD_DIR / f"{uuid.uuid4()}_{safe_name}"
+        uploaded.save(input_path)
+        if input_path.stat().st_size > MAX_FILE_SIZE_BYTES:
+            return jsonify({"error": f"File exceeds the {MAX_FILE_SIZE_MB} MB limit."}), 413
+
+        result = convert_path(input_path, ocr_engine=engine)
+        output_name = f"{uuid.uuid4()}_{Path(safe_name).stem}_converted.md"
+        output_path = UPLOAD_DIR / output_name
+        output_path.write_text(result.markdown + "\n", encoding="utf-8")
+        return jsonify(
+            {
+                "success": True,
+                "content_preview": (
+                    result.markdown[:800] + "…"
+                    if len(result.markdown) > 800
+                    else result.markdown
+                ),
+                "download_url": url_for("download_file", filename=output_name),
+                "file_type": result.mime_type,
+                "ocr_engine": result.ocr_engine,
+            }
+        )
+    except Exception as error:
+        app.logger.exception("Conversion failed")
+        return jsonify({"error": f"Conversion failed: {error}"}), 500
+    finally:
+        if input_path is not None:
+            input_path.unlink(missing_ok=True)
+        conversion_lock.release()
+
+
+@app.get("/download/<filename>")
+def download_file(filename: str):
+    safe_name = secure_filename(filename)
+    path = UPLOAD_DIR / safe_name
+    if safe_name != filename or not path.is_file():
+        return jsonify({"error": "File not found."}), 404
+    return send_file(path, as_attachment=True, download_name=Path(safe_name).name)
+
+
+@app.post("/cleanup")
+def cleanup_files():
+    cutoff = time.time() - CLEANUP_AGE_HOURS * 3600
+    removed = 0
+    for path in UPLOAD_DIR.iterdir():
+        if path.is_file() and path.stat().st_mtime < cutoff:
+            path.unlink()
+            removed += 1
+    return jsonify({"success": True, "removed": removed})
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=int(os.getenv("PORT", "5001")), debug=False)

@@ -1,0 +1,2 @@
+# Installed by install.sh only on Apple Silicon Macs.
+mlx-vlm==0.6.6; sys_platform == "darwin" and platform_machine == "arm64"
