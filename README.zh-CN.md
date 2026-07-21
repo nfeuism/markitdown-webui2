@@ -174,6 +174,10 @@ Get-Content "$Runtime\logs\webui.err.log" -Tail 100
 
 如果 5001 端口被占用，设置 `$env:PORT='5055'` 后重新执行 `install.ps1`。
 
+### OCR 可用但转换失败 / Codex MCP 配置 / install.ps1 报错
+
+详见 [TROUBLESHOOTING.md](TROUBLESHOOTING.md)。
+
 ## macOS 一键安装
 
 Apple 芯片 Mac 使用 Unlimited-OCR MLX Int4：
