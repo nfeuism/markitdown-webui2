@@ -12,6 +12,10 @@ from mcp.server.fastmcp import FastMCP
 from converter_service import convert_path
 from local_ocr import IMAGE_EXTENSIONS, get_ocr_capabilities
 
+OcrEngine = Literal[
+    "auto", "unlimited", "rapidocr-gpu", "rapidocr-cpu", "tesseract"
+]
+
 MAX_FILE_SIZE_MB = int(os.getenv("MAX_FILE_SIZE_MB", "500"))
 MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
 
@@ -36,7 +40,7 @@ def _checked_file(path: str) -> Path:
 
 def _convert(
     file_path: str,
-    ocr_engine: Literal["auto", "unlimited", "tesseract"],
+    ocr_engine: OcrEngine,
     output_path: str | None,
 ) -> dict:
     source = _checked_file(file_path)
@@ -59,7 +63,7 @@ def ocr_status() -> dict:
 @mcp.tool()
 def convert_file(
     file_path: str,
-    ocr_engine: Literal["auto", "unlimited", "tesseract"] = "auto",
+    ocr_engine: OcrEngine = "auto",
     output_path: str | None = None,
 ) -> dict:
     """Convert a local document or image to Markdown."""
@@ -69,7 +73,7 @@ def convert_file(
 @mcp.tool()
 def ocr_image(
     file_path: str,
-    ocr_engine: Literal["auto", "unlimited", "tesseract"] = "auto",
+    ocr_engine: OcrEngine = "auto",
     output_path: str | None = None,
 ) -> dict:
     """OCR a local image and return layout-aware Markdown."""

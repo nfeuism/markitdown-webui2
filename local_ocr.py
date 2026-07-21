@@ -1,4 +1,4 @@
-"""Local image OCR integration for MarkItDown on Apple Silicon."""
+"""Cross-platform local image OCR integration for MarkItDown."""
 
 from __future__ import annotations
 
@@ -17,7 +17,13 @@ from markitdown import DocumentConverter, DocumentConverterResult, StreamInfo
 
 DEFAULT_MODEL = "sahilchachra/unlimited-ocr-4bit-mlx"
 DEFAULT_PROMPT = "<image>document parsing."
-OCR_ENGINES = {"auto", "unlimited", "tesseract"}
+OCR_ENGINES = {
+    "auto",
+    "unlimited",
+    "rapidocr-gpu",
+    "rapidocr-cpu",
+    "tesseract",
+}
 IMAGE_EXTENSIONS = {"jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff"}
 IMAGE_MIME_TYPES = {
     "image/jpeg",
@@ -36,6 +42,28 @@ def _mlx_supported() -> bool:
     )
 
 
+def _rapidocr_available() -> bool:
+    return (
+        importlib.util.find_spec("rapidocr") is not None
+        and importlib.util.find_spec("onnxruntime") is not None
+    )
+
+
+def _rapidocr_cuda_available() -> bool:
+    if not _rapidocr_available():
+        return False
+    try:
+        import onnxruntime as ort
+
+        if platform.system() == "Windows" and hasattr(ort, "preload_dlls"):
+            # The Windows installer places CUDA/cuDNN DLLs in site-packages.
+            # Preloading lets ONNX Runtime find them without a system CUDA install.
+            ort.preload_dlls(directory="")
+        return "CUDAExecutionProvider" in ort.get_available_providers()
+    except Exception:
+        return False
+
+
 def _model_cache_path(model_id: str) -> Path:
     hub_home = Path(
         os.getenv(
@@ -49,11 +77,16 @@ def _model_cache_path(model_id: str) -> Path:
 def get_ocr_capabilities() -> dict[str, Any]:
     model_id = os.getenv("MARKITDOWN_OCR_MODEL", DEFAULT_MODEL)
     unlimited_available = _mlx_supported()
+    rapidocr_available = _rapidocr_available()
+    rapidocr_cuda_available = _rapidocr_cuda_available()
     tesseract_available = shutil.which("tesseract") is not None
     return {
-        "available": unlimited_available or tesseract_available,
+        "available": unlimited_available or rapidocr_available or tesseract_available,
         "default_engine": "auto",
         "unlimited_available": unlimited_available,
+        "rapidocr_available": rapidocr_available,
+        "rapidocr_cuda_available": rapidocr_cuda_available,
+        "rapidocr_model": "PP-OCRv6 Small (Chinese + English)",
         "tesseract_available": tesseract_available,
         "model_id": model_id,
         "model_cached": _model_cache_path(model_id).exists(),
@@ -159,6 +192,43 @@ def _run_tesseract(image_path: str) -> str:
     return completed.stdout.strip()
 
 
+@lru_cache(maxsize=2)
+def _load_rapidocr(use_cuda: bool) -> Any:
+    if not _rapidocr_available():
+        raise RuntimeError(
+            "RapidOCR is not installed. Run the Windows installer again to add "
+            "the PP-OCRv6 Small runtime."
+        )
+    if use_cuda and not _rapidocr_cuda_available():
+        raise RuntimeError(
+            "ONNX Runtime CUDA is unavailable. Update the NVIDIA driver or use "
+            "RapidOCR CPU."
+        )
+
+    from rapidocr import RapidOCR
+
+    params: dict[str, Any] = {
+        "Global.log_level": os.getenv("MARKITDOWN_RAPIDOCR_LOG_LEVEL", "warning"),
+    }
+    if use_cuda:
+        params.update(
+            {
+                "EngineConfig.onnxruntime.use_cuda": True,
+                "EngineConfig.onnxruntime.cuda_ep_cfg.device_id": int(
+                    os.getenv("MARKITDOWN_OCR_GPU_DEVICE", "0")
+                ),
+            }
+        )
+    return RapidOCR(params=params)
+
+
+def _run_rapidocr(image_path: str, *, use_cuda: bool) -> str:
+    result = _load_rapidocr(use_cuda)(image_path)
+    if not result or not getattr(result, "txts", None):
+        raise RuntimeError("RapidOCR returned empty output")
+    return result.to_markdown().strip()
+
+
 def _stream_extension(stream_info: StreamInfo) -> str:
     extension = (stream_info.extension or "").lower().lstrip(".")
     if extension in IMAGE_EXTENSIONS:
@@ -168,7 +238,7 @@ def _stream_extension(stream_info: StreamInfo) -> str:
 
 
 class LocalOcrImageConverter(DocumentConverter):
-    """MarkItDown converter backed by Unlimited-OCR and Tesseract."""
+    """MarkItDown converter backed by Unlimited-OCR, RapidOCR, and Tesseract."""
 
     def __init__(self, engine: str = "auto") -> None:
         if engine not in OCR_ENGINES:
@@ -195,20 +265,46 @@ class LocalOcrImageConverter(DocumentConverter):
             self.last_engine = "Tesseract (chi_sim+eng)"
             return _run_tesseract(image_path)
 
-        try:
-            markdown = _run_unlimited_ocr(image_path)
-            self.last_engine = "Unlimited-OCR (MLX Int4)"
-            return markdown
-        except Exception as unlimited_error:
+        if self.engine == "rapidocr-gpu":
+            self.last_engine = "RapidOCR PP-OCRv6 Small (NVIDIA CUDA)"
+            return _run_rapidocr(image_path, use_cuda=True)
+        if self.engine == "rapidocr-cpu":
+            self.last_engine = "RapidOCR PP-OCRv6 Small (CPU)"
+            return _run_rapidocr(image_path, use_cuda=False)
+
+        errors: list[str] = []
+        candidates = []
+        if _mlx_supported():
+            candidates.append(
+                ("Unlimited-OCR (MLX Int4)", lambda: _run_unlimited_ocr(image_path))
+            )
+        if _rapidocr_cuda_available():
+            candidates.append(
+                (
+                    "RapidOCR PP-OCRv6 Small (NVIDIA CUDA)",
+                    lambda: _run_rapidocr(image_path, use_cuda=True),
+                )
+            )
+        if _rapidocr_available():
+            candidates.append(
+                (
+                    "RapidOCR PP-OCRv6 Small (CPU fallback)",
+                    lambda: _run_rapidocr(image_path, use_cuda=False),
+                )
+            )
+        if shutil.which("tesseract") is not None:
+            candidates.append(("Tesseract fallback", lambda: _run_tesseract(image_path)))
+
+        for label, runner in candidates:
             try:
-                markdown = _run_tesseract(image_path)
-                self.last_engine = "Tesseract fallback"
+                markdown = runner()
+                self.last_engine = label
                 return markdown
-            except Exception as tesseract_error:
-                raise RuntimeError(
-                    "Neither Unlimited-OCR nor Tesseract could process the image. "
-                    f"Unlimited-OCR: {unlimited_error}; Tesseract: {tesseract_error}"
-                ) from tesseract_error
+            except Exception as error:
+                errors.append(f"{label}: {error}")
+
+        detail = "; ".join(errors) or "No local OCR runtime is installed"
+        raise RuntimeError(f"No local OCR engine could process the image. {detail}")
 
     def convert(
         self,
