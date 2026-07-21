@@ -43,10 +43,20 @@ def _mlx_supported() -> bool:
 
 
 def _rapidocr_available() -> bool:
-    return (
-        importlib.util.find_spec("rapidocr") is not None
-        and importlib.util.find_spec("onnxruntime") is not None
-    )
+    if importlib.util.find_spec("rapidocr") is None:
+        return False
+    if importlib.util.find_spec("onnxruntime") is None:
+        return False
+    # Verify the packages can actually be imported (not just metadata on disk).
+    # A broken transitive dependency (e.g. Pillow _imaging C extension from a
+    # conflicting venv) causes ``from rapidocr import RapidOCR`` to fail at
+    # runtime even though ``find_spec`` returned True.
+    try:
+        from rapidocr import RapidOCR  # noqa: F401
+
+        return True
+    except ImportError:
+        return False
 
 
 def _rapidocr_cuda_available() -> bool:

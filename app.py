@@ -3,10 +3,23 @@
 from __future__ import annotations
 
 import os
+import sys
 import time
 import uuid
 from pathlib import Path
 from threading import Lock
+
+# Isolate from any parent venv that may pollute sys.path (e.g. Hermes Agent's
+# bundled venv) — ensure the project's own .venv site-packages are searched
+# first so native dependencies (Pillow, onnxruntime) load correctly.
+_VENV = os.path.dirname(os.path.dirname(sys.executable))
+_SITE_PACKAGES = os.path.join(_VENV, "Lib", "site-packages") if os.name == "nt" else os.path.join(
+    _VENV, "lib", f"python{sys.version_info.major}.{sys.version_info.minor}", "site-packages"
+)
+if os.path.isdir(_SITE_PACKAGES):
+    while _SITE_PACKAGES in sys.path:
+        sys.path.remove(_SITE_PACKAGES)
+    sys.path.insert(0, _SITE_PACKAGES)
 
 from flask import Flask, jsonify, render_template, request, send_file, url_for
 from werkzeug.exceptions import RequestEntityTooLarge
@@ -67,7 +80,15 @@ def index():
 
 @app.get("/health")
 def health():
-    return jsonify({"status": "ok", "ocr": get_ocr_capabilities()})
+    return jsonify(
+        {
+            "status": "ok",
+            "ocr": get_ocr_capabilities(),
+            "sys_path_preview": [
+                p for p in sys.path if p
+            ][:5],
+        }
+    )
 
 
 @app.get("/api/ocr-capabilities")
