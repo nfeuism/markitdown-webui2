@@ -6,6 +6,7 @@ from unittest.mock import patch
 from local_ocr import (
     LocalOcrImageConverter,
     _repair_unlimited_processor,
+    _unlimited_output_issue,
     clean_unlimited_output,
 )
 
@@ -69,6 +70,27 @@ class LocalOcrTests(unittest.TestCase):
         self.assertIs(processor.tokenizer.backend_tokenizer.decoder, byte_level_decoder)
         self.assertIsInstance(processor.detokenizer, FakeBpeDetokenizer)
         self.assertIs(processor.detokenizer.tokenizer, processor.tokenizer)
+
+    def test_detects_unlimited_ocr_placeholder_flood(self):
+        self.assertIn("placeholder flood", _unlimited_output_issue("标题\n" + "□" * 30))
+
+    def test_detects_unlimited_ocr_repeated_lines(self):
+        repeated = "\n".join(["会议名称"] * 10)
+        self.assertIn("repeated line", _unlimited_output_issue(repeated))
+
+    def test_accepts_normal_unlimited_ocr_form_output(self):
+        text = "\n".join(
+            [
+                "会议名称：沈阳市基层法律服务工作者协会第三届二次会员代表大会",
+                "会议时间：2023-02-18",
+                "应出席人数：109",
+                "实际出席人数：101",
+                "赞同人数：101",
+                "反对人数：0",
+                "弃权人数：0",
+            ]
+        )
+        self.assertIsNone(_unlimited_output_issue(text))
 
     def test_auto_falls_back_to_tesseract(self):
         converter = LocalOcrImageConverter(engine="auto")

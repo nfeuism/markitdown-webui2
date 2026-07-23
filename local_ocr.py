@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, BinaryIO
@@ -208,6 +209,34 @@ def clean_unlimited_output(text: str) -> str:
     return text.strip()
 
 
+def _unlimited_output_issue(text: str) -> str | None:
+    """Describe obvious generation collapse instead of returning corrupt Markdown."""
+    stripped = text.strip()
+    if not stripped:
+        return "empty output"
+
+    square_count = stripped.count("□")
+    if square_count >= 20 or square_count / len(stripped) >= 0.08:
+        return f"placeholder flood ({square_count} square characters)"
+
+    normalized_lines = [
+        re.sub(r"\s+", " ", line).strip()
+        for line in stripped.splitlines()
+        if line.strip()
+    ]
+    repeated_lines = Counter(line for line in normalized_lines if len(line) >= 3)
+    if repeated_lines:
+        line, count = repeated_lines.most_common(1)[0]
+        if count >= 8:
+            return f"repeated line {count} times: {line[:60]}"
+
+    for line in normalized_lines:
+        repeated_phrase = re.search(r"(.{4,80})(?:\s*\1){5,}", line)
+        if repeated_phrase:
+            return f"repeated phrase: {repeated_phrase.group(1)[:60]}"
+    return None
+
+
 def _run_unlimited_ocr(image_path: str) -> str:
     model, processor, generate = _load_unlimited_ocr()
     result = generate(
@@ -218,7 +247,14 @@ def _run_unlimited_ocr(image_path: str) -> str:
         max_tokens=int(os.getenv("MARKITDOWN_OCR_MAX_TOKENS", "4096")),
         verbose=False,
     )
-    return clean_unlimited_output(result.text)
+    text = clean_unlimited_output(result.text)
+    issue = _unlimited_output_issue(text)
+    if issue:
+        raise RuntimeError(
+            "Unlimited-OCR output degenerated "
+            f"({issue}). Use Auto or Tesseract for screenshots and small UI text."
+        )
+    return text
 
 
 def _run_tesseract(image_path: str) -> str:
@@ -242,6 +278,8 @@ def _run_tesseract(image_path: str) -> str:
         check=True,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     return completed.stdout.strip()
 
