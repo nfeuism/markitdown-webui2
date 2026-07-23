@@ -116,6 +116,7 @@ def _load_unlimited_ocr() -> tuple[Any, Any, Any]:
 
     model_id = os.getenv("MARKITDOWN_OCR_MODEL", DEFAULT_MODEL)
     model, processor = load(model_id)
+    _repair_unlimited_processor(processor)
     return model, processor, generate
 
 
@@ -158,6 +159,38 @@ def _decode_byte_level_text(text: str) -> str:
         else character
         for character in decoded
     )
+
+
+def _repair_unlimited_processor(processor: Any) -> bool:
+    """Replace the MLX conversion's mismatched SPM decoder with ByteLevel BPE."""
+    tokenizer = getattr(processor, "tokenizer", processor)
+    backend = getattr(tokenizer, "backend_tokenizer", None)
+    if backend is None or not hasattr(tokenizer, "convert_tokens_to_ids"):
+        return False
+
+    # The affected Unlimited-OCR vocabulary stores "本地" as GPT-2 byte
+    # glyphs. Only patch when the active decoder returns those glyphs instead
+    # of valid Chinese, so other compatible MLX models remain untouched.
+    probe_token = "æľ¬åľ°"
+    try:
+        probe_id = tokenizer.convert_tokens_to_ids(probe_token)
+        if probe_id is None:
+            return False
+        probe_text = tokenizer.decode([probe_id], skip_special_tokens=False)
+        if probe_text != probe_token or _decode_byte_level_text(probe_text) != "本地":
+            return False
+
+        from mlx_vlm.tokenizer_utils import BPEStreamingDetokenizer
+        from tokenizers import decoders
+
+        backend.decoder = decoders.ByteLevel()
+        if hasattr(processor, "detokenizer"):
+            processor.detokenizer = BPEStreamingDetokenizer(tokenizer)
+        return True
+    except (AttributeError, ImportError, TypeError, ValueError):
+        # Post-processing still repairs byte-level text if a future mlx-vlm
+        # release changes these private processor attributes.
+        return False
 
 
 def clean_unlimited_output(text: str) -> str:

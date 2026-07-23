@@ -1,7 +1,13 @@
+import sys
+import types
 import unittest
 from unittest.mock import patch
 
-from local_ocr import LocalOcrImageConverter, clean_unlimited_output
+from local_ocr import (
+    LocalOcrImageConverter,
+    _repair_unlimited_processor,
+    clean_unlimited_output,
+)
 
 
 class LocalOcrTests(unittest.TestCase):
@@ -21,6 +27,48 @@ class LocalOcrTests(unittest.TestCase):
     def test_preserves_already_decoded_multilingual_text(self):
         text = "中文 OCR — café déjà vu"
         self.assertEqual(clean_unlimited_output(text), text)
+
+    def test_repairs_mismatched_unlimited_ocr_detokenizer(self):
+        class FakeTokenizer:
+            def __init__(self):
+                self.backend_tokenizer = types.SimpleNamespace(decoder="spm")
+
+            def convert_tokens_to_ids(self, _token):
+                return 23922
+
+            def decode(self, _token_ids, skip_special_tokens=False):
+                return "æľ¬åľ°"
+
+        class FakeBpeDetokenizer:
+            def __init__(self, tokenizer):
+                self.tokenizer = tokenizer
+
+        byte_level_decoder = object()
+        fake_mlx = types.ModuleType("mlx_vlm")
+        fake_mlx_utils = types.ModuleType("mlx_vlm.tokenizer_utils")
+        fake_mlx_utils.BPEStreamingDetokenizer = FakeBpeDetokenizer
+        fake_tokenizers = types.ModuleType("tokenizers")
+        fake_tokenizers.decoders = types.SimpleNamespace(
+            ByteLevel=lambda: byte_level_decoder
+        )
+        processor = types.SimpleNamespace(
+            tokenizer=FakeTokenizer(),
+            detokenizer="spm",
+        )
+
+        with patch.dict(
+            sys.modules,
+            {
+                "mlx_vlm": fake_mlx,
+                "mlx_vlm.tokenizer_utils": fake_mlx_utils,
+                "tokenizers": fake_tokenizers,
+            },
+        ):
+            self.assertTrue(_repair_unlimited_processor(processor))
+
+        self.assertIs(processor.tokenizer.backend_tokenizer.decoder, byte_level_decoder)
+        self.assertIsInstance(processor.detokenizer, FakeBpeDetokenizer)
+        self.assertIs(processor.detokenizer.tokenizer, processor.tokenizer)
 
     def test_auto_falls_back_to_tesseract(self):
         converter = LocalOcrImageConverter(engine="auto")
