@@ -136,8 +136,6 @@ def _gpt2_byte_decoder() -> dict[str, int]:
 
 
 def _decode_byte_level_text(text: str) -> str:
-    if "Ġ" not in text and "Ċ" not in text:
-        return text
     reverse_map = _gpt2_byte_decoder()
     output = bytearray()
     for character in text:
@@ -146,7 +144,20 @@ def _decode_byte_level_text(text: str) -> str:
             output.extend(character.encode("utf-8"))
         else:
             output.append(byte_value)
-    return output.decode("utf-8", errors="replace")
+
+    # mlx-vlm can return GPT-2 byte-level glyphs without the usual Ġ (space)
+    # or Ċ (newline) markers. Decode every valid UTF-8 sequence so Chinese
+    # such as "æľ¬åľ°" is repaired even when those markers are absent.
+    # surrogateescape keeps isolated bytes lossless; map them back to their
+    # original glyphs so genuine Latin text such as "café" is not corrupted.
+    decoded = output.decode("utf-8", errors="surrogateescape")
+    byte_encoder = {value: character for character, value in reverse_map.items()}
+    return "".join(
+        byte_encoder[ord(character) - 0xDC00]
+        if 0xDC80 <= ord(character) <= 0xDCFF
+        else character
+        for character in decoded
+    )
 
 
 def clean_unlimited_output(text: str) -> str:

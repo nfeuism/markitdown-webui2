@@ -12,6 +12,16 @@ class LocalOcrTests(unittest.TestCase):
         )
         self.assertEqual(clean_unlimited_output(raw), "# 本地OCR测试")
 
+    def test_decodes_chinese_byte_tokens_without_space_or_newline_markers(self):
+        self.assertEqual(
+            clean_unlimited_output("æľ¬åľ°OCRæµĭè¯ķ"),
+            "本地OCR测试",
+        )
+
+    def test_preserves_already_decoded_multilingual_text(self):
+        text = "中文 OCR — café déjà vu"
+        self.assertEqual(clean_unlimited_output(text), text)
+
     def test_auto_falls_back_to_tesseract(self):
         converter = LocalOcrImageConverter(engine="auto")
         with patch("local_ocr._mlx_supported", return_value=False):
