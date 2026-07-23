@@ -1,7 +1,14 @@
+import sys
+import types
 import unittest
 from unittest.mock import patch
 
-from local_ocr import LocalOcrImageConverter, clean_unlimited_output
+from local_ocr import (
+    LocalOcrImageConverter,
+    _repair_unlimited_processor,
+    _unlimited_output_issue,
+    clean_unlimited_output,
+)
 
 
 class LocalOcrTests(unittest.TestCase):
@@ -11,6 +18,79 @@ class LocalOcrTests(unittest.TestCase):
             "æľ¬åľ°OCRæµĭè¯ķ"
         )
         self.assertEqual(clean_unlimited_output(raw), "# 本地OCR测试")
+
+    def test_decodes_chinese_byte_tokens_without_space_or_newline_markers(self):
+        self.assertEqual(
+            clean_unlimited_output("æľ¬åľ°OCRæµĭè¯ķ"),
+            "本地OCR测试",
+        )
+
+    def test_preserves_already_decoded_multilingual_text(self):
+        text = "中文 OCR — café déjà vu"
+        self.assertEqual(clean_unlimited_output(text), text)
+
+    def test_repairs_mismatched_unlimited_ocr_detokenizer(self):
+        class FakeTokenizer:
+            def __init__(self):
+                self.backend_tokenizer = types.SimpleNamespace(decoder="spm")
+
+            def convert_tokens_to_ids(self, _token):
+                return 23922
+
+            def decode(self, _token_ids, skip_special_tokens=False):
+                return "æľ¬åľ°"
+
+        class FakeBpeDetokenizer:
+            def __init__(self, tokenizer):
+                self.tokenizer = tokenizer
+
+        byte_level_decoder = object()
+        fake_mlx = types.ModuleType("mlx_vlm")
+        fake_mlx_utils = types.ModuleType("mlx_vlm.tokenizer_utils")
+        fake_mlx_utils.BPEStreamingDetokenizer = FakeBpeDetokenizer
+        fake_tokenizers = types.ModuleType("tokenizers")
+        fake_tokenizers.decoders = types.SimpleNamespace(
+            ByteLevel=lambda: byte_level_decoder
+        )
+        processor = types.SimpleNamespace(
+            tokenizer=FakeTokenizer(),
+            detokenizer="spm",
+        )
+
+        with patch.dict(
+            sys.modules,
+            {
+                "mlx_vlm": fake_mlx,
+                "mlx_vlm.tokenizer_utils": fake_mlx_utils,
+                "tokenizers": fake_tokenizers,
+            },
+        ):
+            self.assertTrue(_repair_unlimited_processor(processor))
+
+        self.assertIs(processor.tokenizer.backend_tokenizer.decoder, byte_level_decoder)
+        self.assertIsInstance(processor.detokenizer, FakeBpeDetokenizer)
+        self.assertIs(processor.detokenizer.tokenizer, processor.tokenizer)
+
+    def test_detects_unlimited_ocr_placeholder_flood(self):
+        self.assertIn("placeholder flood", _unlimited_output_issue("标题\n" + "□" * 30))
+
+    def test_detects_unlimited_ocr_repeated_lines(self):
+        repeated = "\n".join(["会议名称"] * 10)
+        self.assertIn("repeated line", _unlimited_output_issue(repeated))
+
+    def test_accepts_normal_unlimited_ocr_form_output(self):
+        text = "\n".join(
+            [
+                "会议名称：沈阳市基层法律服务工作者协会第三届二次会员代表大会",
+                "会议时间：2023-02-18",
+                "应出席人数：109",
+                "实际出席人数：101",
+                "赞同人数：101",
+                "反对人数：0",
+                "弃权人数：0",
+            ]
+        )
+        self.assertIsNone(_unlimited_output_issue(text))
 
     def test_auto_falls_back_to_tesseract(self):
         converter = LocalOcrImageConverter(engine="auto")

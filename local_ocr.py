@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, BinaryIO
@@ -116,6 +117,7 @@ def _load_unlimited_ocr() -> tuple[Any, Any, Any]:
 
     model_id = os.getenv("MARKITDOWN_OCR_MODEL", DEFAULT_MODEL)
     model, processor = load(model_id)
+    _repair_unlimited_processor(processor)
     return model, processor, generate
 
 
@@ -136,8 +138,6 @@ def _gpt2_byte_decoder() -> dict[str, int]:
 
 
 def _decode_byte_level_text(text: str) -> str:
-    if "Ġ" not in text and "Ċ" not in text:
-        return text
     reverse_map = _gpt2_byte_decoder()
     output = bytearray()
     for character in text:
@@ -146,7 +146,52 @@ def _decode_byte_level_text(text: str) -> str:
             output.extend(character.encode("utf-8"))
         else:
             output.append(byte_value)
-    return output.decode("utf-8", errors="replace")
+
+    # mlx-vlm can return GPT-2 byte-level glyphs without the usual Ġ (space)
+    # or Ċ (newline) markers. Decode every valid UTF-8 sequence so Chinese
+    # such as "æľ¬åľ°" is repaired even when those markers are absent.
+    # surrogateescape keeps isolated bytes lossless; map them back to their
+    # original glyphs so genuine Latin text such as "café" is not corrupted.
+    decoded = output.decode("utf-8", errors="surrogateescape")
+    byte_encoder = {value: character for character, value in reverse_map.items()}
+    return "".join(
+        byte_encoder[ord(character) - 0xDC00]
+        if 0xDC80 <= ord(character) <= 0xDCFF
+        else character
+        for character in decoded
+    )
+
+
+def _repair_unlimited_processor(processor: Any) -> bool:
+    """Replace the MLX conversion's mismatched SPM decoder with ByteLevel BPE."""
+    tokenizer = getattr(processor, "tokenizer", processor)
+    backend = getattr(tokenizer, "backend_tokenizer", None)
+    if backend is None or not hasattr(tokenizer, "convert_tokens_to_ids"):
+        return False
+
+    # The affected Unlimited-OCR vocabulary stores "本地" as GPT-2 byte
+    # glyphs. Only patch when the active decoder returns those glyphs instead
+    # of valid Chinese, so other compatible MLX models remain untouched.
+    probe_token = "æľ¬åľ°"
+    try:
+        probe_id = tokenizer.convert_tokens_to_ids(probe_token)
+        if probe_id is None:
+            return False
+        probe_text = tokenizer.decode([probe_id], skip_special_tokens=False)
+        if probe_text != probe_token or _decode_byte_level_text(probe_text) != "本地":
+            return False
+
+        from mlx_vlm.tokenizer_utils import BPEStreamingDetokenizer
+        from tokenizers import decoders
+
+        backend.decoder = decoders.ByteLevel()
+        if hasattr(processor, "detokenizer"):
+            processor.detokenizer = BPEStreamingDetokenizer(tokenizer)
+        return True
+    except (AttributeError, ImportError, TypeError, ValueError):
+        # Post-processing still repairs byte-level text if a future mlx-vlm
+        # release changes these private processor attributes.
+        return False
 
 
 def clean_unlimited_output(text: str) -> str:
@@ -164,6 +209,34 @@ def clean_unlimited_output(text: str) -> str:
     return text.strip()
 
 
+def _unlimited_output_issue(text: str) -> str | None:
+    """Describe obvious generation collapse instead of returning corrupt Markdown."""
+    stripped = text.strip()
+    if not stripped:
+        return "empty output"
+
+    square_count = stripped.count("□")
+    if square_count >= 20 or square_count / len(stripped) >= 0.08:
+        return f"placeholder flood ({square_count} square characters)"
+
+    normalized_lines = [
+        re.sub(r"\s+", " ", line).strip()
+        for line in stripped.splitlines()
+        if line.strip()
+    ]
+    repeated_lines = Counter(line for line in normalized_lines if len(line) >= 3)
+    if repeated_lines:
+        line, count = repeated_lines.most_common(1)[0]
+        if count >= 8:
+            return f"repeated line {count} times: {line[:60]}"
+
+    for line in normalized_lines:
+        repeated_phrase = re.search(r"(.{4,80})(?:\s*\1){5,}", line)
+        if repeated_phrase:
+            return f"repeated phrase: {repeated_phrase.group(1)[:60]}"
+    return None
+
+
 def _run_unlimited_ocr(image_path: str) -> str:
     model, processor, generate = _load_unlimited_ocr()
     result = generate(
@@ -174,7 +247,14 @@ def _run_unlimited_ocr(image_path: str) -> str:
         max_tokens=int(os.getenv("MARKITDOWN_OCR_MAX_TOKENS", "4096")),
         verbose=False,
     )
-    return clean_unlimited_output(result.text)
+    text = clean_unlimited_output(result.text)
+    issue = _unlimited_output_issue(text)
+    if issue:
+        raise RuntimeError(
+            "Unlimited-OCR output degenerated "
+            f"({issue}). Use Auto or Tesseract for screenshots and small UI text."
+        )
+    return text
 
 
 def _run_tesseract(image_path: str) -> str:
@@ -198,6 +278,8 @@ def _run_tesseract(image_path: str) -> str:
         check=True,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     return completed.stdout.strip()
 
