@@ -5,6 +5,7 @@ for **Claude Code, Codex, and Hermes Agent**.
 
 - Private local WebUI at `http://localhost:5001`
 - Microsoft MarkItDown for PDF, Office, HTML, data, and text files
+- Automatic page-by-page OCR when a scanned PDF has no text layer
 - Unlimited-OCR MLX Int4 for layout-aware OCR on Apple Silicon
 - Tesseract fallback for fast Chinese and English OCR
 - A local stdio MCP server with no API key and no cloud upload
@@ -37,14 +38,18 @@ prefer to inspect scripts before executing them, clone the repository and run
 
 ## WebUI workflow
 
-1. Drag in a document, screenshot, or scanned image.
-2. For images, keep **OCR engine → Auto** unless you need to force an engine.
+1. Drag in a document, screenshot, scanned image, or scanned PDF.
+2. Keep **OCR engine → Auto** unless you need to force an engine.
 3. Review the Markdown preview.
 4. Select **Download Markdown**.
 
-**Auto** uses Unlimited-OCR first and falls back to Tesseract. Supported images
-are JPG, PNG, WebP, BMP, and TIFF. Other supported inputs include PDF, Word,
-PowerPoint, Excel, HTML, CSV, JSON, XML, TXT, and Markdown.
+For images, **Auto** uses Unlimited-OCR first and falls back to Tesseract.
+For PDFs, MarkItDown text extraction runs first. If the result is empty, the
+service renders and OCRs one page at a time, deleting each temporary image
+immediately. Automatic scanned-PDF fallback defaults to Tesseract because a PDF
+may contain hundreds of pages. Supported images are JPG, PNG, WebP, BMP, and
+TIFF. Other supported inputs include PDF, Word, PowerPoint, Excel, HTML, CSV,
+JSON, XML, TXT, and Markdown.
 
 ## Agent MCP integration
 
@@ -118,6 +123,9 @@ INSTALL_MCP=0 ./install.sh
 
 # Use another compatible MLX vision model
 MARKITDOWN_OCR_MODEL=owner/model ./install.sh
+
+# Tune automatic scanned-PDF OCR
+MARKITDOWN_PDF_OCR_ENGINE=tesseract MARKITDOWN_PDF_OCR_DPI=200 ./install.sh
 ```
 
 Unlimited-OCR through MLX requires an Apple Silicon Mac. Other Macs can use
@@ -138,7 +146,7 @@ Run checks:
 
 ```bash
 .venv/bin/python -m unittest discover -s tests -v
-.venv/bin/python -m compileall app.py converter_service.py local_ocr.py mcp_server.py
+.venv/bin/python -m compileall app.py converter_service.py local_ocr.py pdf_ocr.py mcp_server.py
 bash -n install.sh install-mcp.sh scripts/bootstrap.sh
 ```
 
@@ -153,6 +161,19 @@ bash -n install.sh install-mcp.sh scripts/bootstrap.sh
 OCR and conversion happen locally. The application does not require an API key
 and does not upload input files to an external service. The first model install
 downloads model files from Hugging Face.
+
+## Scanned PDF OCR settings
+
+| Variable | Default | Purpose |
+|---|---:|---|
+| `MARKITDOWN_PDF_OCR_ENGINE` | `tesseract` | Engine used when Auto encounters a textless PDF. |
+| `MARKITDOWN_PDF_OCR_DPI` | `200` | Resolution used to render each PDF page. |
+| `MARKITDOWN_TESSERACT_TIMEOUT` | `120` | Maximum Tesseract runtime per page, in seconds. |
+
+Selecting **Unlimited** or **Tesseract** explicitly in the WebUI also applies
+that engine to scanned-PDF fallback. OCR can take several minutes for long
+documents and may be inaccurate for handwriting, stamps, complex tables, or
+low-resolution scans.
 
 ## Acknowledgements
 

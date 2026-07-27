@@ -1,6 +1,8 @@
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 from converter_service import convert_path, is_supported
 
@@ -18,6 +20,42 @@ class ConverterServiceTests(unittest.TestCase):
         self.assertTrue(is_supported("scan.png"))
         self.assertTrue(is_supported("report.pdf"))
         self.assertFalse(is_supported("archive.exe"))
+
+    @patch("converter_service.ocr_scanned_pdf")
+    @patch("converter_service.MarkItDown")
+    def test_empty_pdf_falls_back_to_ocr(self, markitdown_class, pdf_ocr):
+        markitdown = MagicMock()
+        markitdown.convert.return_value = SimpleNamespace(text_content="  ")
+        markitdown_class.return_value = markitdown
+        pdf_ocr.return_value = (
+            "## 第 1 页\n\n扫描件正文",
+            "Tesseract (chi_sim+eng)",
+        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "scan.pdf"
+            source.write_bytes(b"%PDF test fixture")
+            result = convert_path(source)
+
+        pdf_ocr.assert_called_once_with(source.resolve(), ocr_engine="auto")
+        self.assertIn("扫描件正文", result.markdown)
+        self.assertEqual(result.ocr_engine, "Tesseract (chi_sim+eng)")
+
+    @patch("converter_service.ocr_scanned_pdf")
+    @patch("converter_service.MarkItDown")
+    def test_text_pdf_does_not_run_ocr(self, markitdown_class, pdf_ocr):
+        markitdown = MagicMock()
+        markitdown.convert.return_value = SimpleNamespace(text_content="PDF text")
+        markitdown_class.return_value = markitdown
+
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "text.pdf"
+            source.write_bytes(b"%PDF test fixture")
+            result = convert_path(source)
+
+        pdf_ocr.assert_not_called()
+        self.assertEqual(result.markdown, "PDF text")
+        self.assertIsNone(result.ocr_engine)
 
 
 if __name__ == "__main__":

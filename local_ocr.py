@@ -155,6 +155,7 @@ def _run_tesseract(image_path: str) -> str:
         check=True,
         capture_output=True,
         text=True,
+        timeout=int(os.getenv("MARKITDOWN_TESSERACT_TIMEOUT", "120")),
     )
     return completed.stdout.strip()
 
@@ -210,6 +211,13 @@ class LocalOcrImageConverter(DocumentConverter):
                     f"Unlimited-OCR: {unlimited_error}; Tesseract: {tesseract_error}"
                 ) from tesseract_error
 
+    def convert_path(self, image_path: str | Path) -> str:
+        """OCR a local image path and reject empty engine output."""
+        markdown = self._convert_path(str(image_path)).strip()
+        if not markdown:
+            raise RuntimeError("Local OCR returned empty output")
+        return markdown
+
     def convert(
         self,
         file_stream: BinaryIO,
@@ -228,9 +236,7 @@ class LocalOcrImageConverter(DocumentConverter):
                     shutil.copyfileobj(file_stream, temp_file)
                 image_path = temp_path
 
-            markdown = self._convert_path(image_path).strip()
-            if not markdown:
-                raise RuntimeError("Local OCR returned empty output")
+            markdown = self.convert_path(image_path)
             return DocumentConverterResult(markdown=markdown)
         finally:
             if temp_path:

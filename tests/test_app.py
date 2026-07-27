@@ -1,7 +1,7 @@
 import io
 import unittest
 
-from app import app
+from app import app, safe_upload_name
 
 
 class AppTests(unittest.TestCase):
@@ -22,6 +22,11 @@ class AppTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertIn("hello webui", response.get_json()["content_preview"])
+
+    def test_safe_upload_name_preserves_chinese_pdf_extension(self):
+        safe_name = safe_upload_name("入党材料_使用说明.pdf")
+        self.assertTrue(safe_name.endswith(".pdf"))
+        self.assertEqual(safe_name, "upload.pdf")
 
 
 if __name__ == "__main__":

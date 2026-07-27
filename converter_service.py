@@ -9,6 +9,7 @@ from pathlib import Path
 from markitdown import MarkItDown
 
 from local_ocr import IMAGE_EXTENSIONS, LocalOcrImageConverter, OCR_ENGINES
+from pdf_ocr import ocr_scanned_pdf
 
 DOCUMENT_EXTENSIONS = {
     "pdf",
@@ -45,7 +46,7 @@ def is_supported(path: str | Path) -> bool:
 
 
 def convert_path(path: str | Path, ocr_engine: str = "auto") -> ConversionOutput:
-    """Convert one local file to Markdown with local OCR for image inputs."""
+    """Convert one local file, with OCR fallback for images and scanned PDFs."""
     source = Path(path).expanduser().resolve()
     if not source.is_file():
         raise FileNotFoundError(f"File does not exist: {source}")
@@ -63,6 +64,12 @@ def convert_path(path: str | Path, ocr_engine: str = "auto") -> ConversionOutput
 
     result = markitdown.convert(str(source))
     markdown = result.text_content.strip()
+    ocr_engine_name = image_converter.last_engine if image_converter else None
+    if not markdown and extension == "pdf":
+        markdown, ocr_engine_name = ocr_scanned_pdf(
+            source,
+            ocr_engine=ocr_engine,
+        )
     if not markdown:
         raise RuntimeError("Conversion returned empty Markdown")
 
@@ -71,5 +78,5 @@ def convert_path(path: str | Path, ocr_engine: str = "auto") -> ConversionOutput
         markdown=markdown,
         source_path=str(source),
         mime_type=mime_type,
-        ocr_engine=image_converter.last_engine if image_converter else None,
+        ocr_engine=ocr_engine_name,
     )

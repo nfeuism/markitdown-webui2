@@ -38,6 +38,14 @@ def allowed_file(filename: str) -> bool:
     return Path(filename).suffix.lower().lstrip(".") in SUPPORTED_EXTENSIONS
 
 
+def safe_upload_name(filename: str) -> str:
+    """Sanitize an upload name without losing its validated extension."""
+    original = Path(filename).name
+    suffix = Path(original).suffix.lower()
+    stem = secure_filename(Path(original).stem).strip("._") or "upload"
+    return f"{stem}{suffix}"
+
+
 @app.get("/")
 def index():
     return render_template(
@@ -80,7 +88,7 @@ def convert_file():
         if engine not in OCR_ENGINES:
             return jsonify({"error": "Unknown OCR engine."}), 400
 
-        safe_name = secure_filename(uploaded.filename)
+        safe_name = safe_upload_name(uploaded.filename)
         input_path = UPLOAD_DIR / f"{uuid.uuid4()}_{safe_name}"
         uploaded.save(input_path)
         if input_path.stat().st_size > MAX_FILE_SIZE_BYTES:
