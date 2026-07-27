@@ -5,109 +5,785 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MarkItDown WebUI 2</title>
   <style>
-    :root { color-scheme: light; --ink:#172033; --muted:#667085; --blue:#2563eb; --line:#dbe2ea; --soft:#f4f7fb; }
-    * { box-sizing:border-box; }
-    body { margin:0; min-height:100vh; font:15px/1.5 ui-sans-serif,system-ui,-apple-system,sans-serif; color:var(--ink); background:#eef3f9; }
-    header { background:#fff; border-bottom:1px solid var(--line); }
-    .bar,.shell { width:min(960px,calc(100% - 32px)); margin:auto; }
-    .bar { min-height:70px; display:flex; align-items:center; justify-content:space-between; gap:20px; }
-    .brand { font-weight:750; font-size:20px; letter-spacing:-.02em; }
-    .tagline { color:var(--muted); font-size:13px; }
-    main { padding:38px 0 56px; }
-    .card { background:#fff; border:1px solid var(--line); border-radius:18px; padding:28px; box-shadow:0 10px 35px rgba(36,52,78,.08); }
-    h1 { margin:0 0 5px; font-size:26px; letter-spacing:-.025em; }
-    .lead { margin:0 0 24px; color:var(--muted); }
-    .drop { border:2px dashed #bdc9d8; border-radius:14px; padding:54px 24px; text-align:center; background:#fbfdff; cursor:pointer; transition:.18s ease; }
-    .drop.drag,.drop:hover { border-color:var(--blue); background:#f2f7ff; }
-    .drop strong { display:block; font-size:17px; margin-bottom:6px; }
-    button,.button { border:0; border-radius:9px; padding:10px 16px; background:var(--blue); color:#fff; font-weight:650; cursor:pointer; text-decoration:none; display:inline-block; }
-    .drop button { margin-top:15px; }
-    .ocr { margin-top:18px; padding:16px; border:1px solid #cfe0fb; background:#f1f6ff; border-radius:12px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:20px; }
-    .ocr-title { font-weight:700; }
-    .ready { color:#067647; font-size:12px; margin-left:6px; }
-    .small { color:var(--muted); font-size:12px; margin-top:3px; }
-    select { min-width:220px; padding:10px 12px; border:1px solid #b8c4d3; border-radius:8px; background:#fff; color:var(--ink); }
-    .meta { margin-top:18px; color:var(--muted); font-size:13px; }
-    .chips { display:flex; flex-wrap:wrap; gap:7px; margin-top:8px; }
-    .chip { padding:4px 9px; border-radius:6px; background:var(--soft); color:#475467; }
-    .chip.image { color:#175cd3; background:#eaf2ff; }
-    section.state { margin-top:18px; padding:18px; border-radius:12px; border:1px solid var(--line); background:#fff; }
-    .hidden { display:none !important; }
-    .error { color:#b42318; background:#fff4f2 !important; border-color:#fecdca !important; }
-    pre { max-height:320px; overflow:auto; padding:16px; border-radius:9px; background:#101828; color:#e4e7ec; white-space:pre-wrap; word-break:break-word; }
-    .result-head { display:flex; justify-content:space-between; align-items:center; gap:16px; }
-    .spinner { width:18px; height:18px; border:2px solid #cdd8e7; border-top-color:var(--blue); border-radius:50%; animation:spin .7s linear infinite; display:inline-block; vertical-align:-4px; margin-right:8px; }
-    @keyframes spin { to { transform:rotate(360deg); } }
-    @media (max-width:680px) { .tagline{display:none}.card{padding:20px}.ocr{align-items:stretch;flex-direction:column}select{width:100%}.result-head{align-items:flex-start;flex-direction:column} }
+    :root {
+      color-scheme: light;
+      --paper: #fbfcfe;
+      --canvas: #e9eef4;
+      --ink: #10233f;
+      --muted: #637083;
+      --line: #cbd5e1;
+      --line-strong: #9eacbd;
+      --scan: #1664d8;
+      --scan-soft: #e5efff;
+      --ready: #087a55;
+      --ready-soft: #e5f6ef;
+      --warning: #b45309;
+      --danger: #bd312a;
+      --danger-soft: #fff0ee;
+      --shadow: 0 22px 60px rgba(30, 49, 74, .13);
+      --display: "Avenir Next", Avenir, "PingFang SC", "Microsoft YaHei", sans-serif;
+      --body: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      --data: "SFMono-Regular", "Cascadia Mono", Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html { min-width: 320px; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      background:
+        repeating-linear-gradient(90deg, transparent 0 95px, rgba(16,35,63,.025) 95px 96px),
+        var(--canvas);
+      font: 15px/1.55 var(--body);
+    }
+    button, select, input { font: inherit; }
+    button, a { -webkit-tap-highlight-color: transparent; }
+    button:focus-visible, select:focus-visible, a:focus-visible, .drop:focus-visible {
+      outline: 3px solid rgba(22,100,216,.25);
+      outline-offset: 3px;
+    }
+
+    .topbar {
+      min-height: 72px;
+      border-bottom: 1px solid rgba(158,172,189,.65);
+      background: rgba(251,252,254,.92);
+      backdrop-filter: blur(14px);
+    }
+    .topbar-inner {
+      width: min(1180px, calc(100% - 36px));
+      min-height: 72px;
+      margin: auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+    .brand { display: flex; align-items: center; gap: 13px; }
+    .brand-mark {
+      width: 34px;
+      height: 40px;
+      position: relative;
+      border: 2px solid var(--ink);
+      border-radius: 4px 9px 4px 4px;
+      background: var(--paper);
+      box-shadow: 5px 5px 0 var(--scan-soft);
+    }
+    .brand-mark::before {
+      content: "";
+      position: absolute;
+      left: 6px;
+      right: 6px;
+      top: 10px;
+      height: 2px;
+      background: var(--scan);
+      box-shadow: 0 7px 0 #8da7c9, 0 14px 0 #8da7c9;
+    }
+    .brand-name {
+      font: 700 19px/1.1 var(--display);
+      letter-spacing: -.025em;
+    }
+    .brand-note {
+      margin-top: 3px;
+      color: var(--muted);
+      font: 11px/1.2 var(--data);
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+    .privacy {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--ready);
+      font-size: 13px;
+      font-weight: 650;
+    }
+    .privacy-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--ready);
+      box-shadow: 0 0 0 4px var(--ready-soft);
+    }
+
+    main {
+      width: min(1180px, calc(100% - 36px));
+      margin: 0 auto;
+      padding: 42px 0 60px;
+    }
+    .intro {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: end;
+      gap: 28px;
+      margin-bottom: 22px;
+    }
+    .eyebrow {
+      margin: 0 0 8px;
+      color: var(--scan);
+      font: 700 11px/1 var(--data);
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+    h1 {
+      max-width: 760px;
+      margin: 0;
+      font: 680 clamp(32px, 5vw, 58px)/1.02 var(--display);
+      letter-spacing: -.052em;
+    }
+    .intro-copy {
+      max-width: 330px;
+      margin: 0 0 4px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.3fr) minmax(320px, .7fr);
+      min-height: 540px;
+      overflow: hidden;
+      border: 1px solid var(--line-strong);
+      border-radius: 20px;
+      background: var(--paper);
+      box-shadow: var(--shadow);
+    }
+    .input-panel { padding: 30px; }
+    .status-panel {
+      position: relative;
+      padding: 30px;
+      overflow: hidden;
+      border-left: 1px solid var(--line);
+      background: #f3f6fa;
+    }
+    .status-panel::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 4px;
+      height: 100%;
+      background: var(--scan);
+      opacity: .72;
+    }
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    .panel-title {
+      margin: 0;
+      font: 700 16px/1.2 var(--display);
+      letter-spacing: -.01em;
+    }
+    .limit {
+      color: var(--muted);
+      font: 11px/1 var(--data);
+      letter-spacing: .04em;
+    }
+
+    .drop {
+      min-height: 280px;
+      padding: 34px;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      cursor: pointer;
+      border: 1.5px dashed var(--line-strong);
+      border-radius: 14px;
+      background:
+        linear-gradient(var(--paper), var(--paper)) padding-box,
+        var(--paper);
+      transition: border-color .18s ease, background .18s ease, transform .18s ease;
+    }
+    .drop:hover, .drop.drag {
+      border-color: var(--scan);
+      background: #f7faff;
+      transform: translateY(-2px);
+    }
+    .drop.busy { pointer-events: none; opacity: .58; transform: none; }
+    .drop-icon {
+      width: 58px;
+      height: 68px;
+      margin: 0 auto 20px;
+      position: relative;
+      border: 2px solid var(--ink);
+      border-radius: 6px 14px 6px 6px;
+      background: #fff;
+      box-shadow: 9px 9px 0 var(--scan-soft);
+    }
+    .drop-icon::before, .drop-icon::after {
+      content: "";
+      position: absolute;
+      left: 11px;
+      right: 11px;
+      height: 2px;
+      background: #a6b4c5;
+    }
+    .drop-icon::before { top: 26px; box-shadow: 0 9px 0 #a6b4c5; }
+    .drop-icon::after { top: 44px; right: 23px; background: var(--scan); }
+    .drop strong {
+      display: block;
+      margin-bottom: 5px;
+      font: 680 20px/1.25 var(--display);
+      letter-spacing: -.025em;
+    }
+    .drop-copy { color: var(--muted); font-size: 13px; }
+    .choose-button {
+      margin-top: 20px;
+      padding: 11px 18px;
+      border: 1px solid var(--ink);
+      border-radius: 8px;
+      color: #fff;
+      background: var(--ink);
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 4px 4px 0 #b9c9df;
+      transition: transform .15s ease, box-shadow .15s ease;
+    }
+    .choose-button:hover { transform: translate(2px, 2px); box-shadow: 2px 2px 0 #b9c9df; }
+
+    .settings {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-top: 18px;
+    }
+    .field {
+      display: grid;
+      gap: 7px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 650;
+    }
+    select {
+      width: 100%;
+      min-width: 0;
+      padding: 11px 36px 11px 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      color: var(--ink);
+      background: #fff;
+    }
+    .capabilities {
+      margin-top: 15px;
+      color: var(--muted);
+      font: 11px/1.5 var(--data);
+    }
+
+    .state-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 28px;
+      padding: 5px 9px;
+      border: 1px solid #b7c5d7;
+      border-radius: 999px;
+      color: #42546b;
+      background: #fff;
+      font: 650 11px/1 var(--data);
+      text-transform: uppercase;
+      letter-spacing: .07em;
+    }
+    .state-label.running { color: var(--scan); border-color: #9dbce8; background: var(--scan-soft); }
+    .state-label.done { color: var(--ready); border-color: #9ccfba; background: var(--ready-soft); }
+    .state-label.error { color: var(--danger); border-color: #efb2ad; background: var(--danger-soft); }
+
+    .status-empty {
+      min-height: 415px;
+      display: grid;
+      align-content: center;
+      gap: 18px;
+    }
+    .empty-line {
+      width: 100%;
+      height: 1px;
+      background: var(--line);
+      box-shadow: 0 14px 0 var(--line), 0 28px 0 var(--line);
+    }
+    .status-empty strong {
+      font: 660 24px/1.15 var(--display);
+      letter-spacing: -.03em;
+    }
+    .status-empty p { margin: 0; color: var(--muted); font-size: 13px; }
+
+    .job-state { min-height: 415px; display: flex; flex-direction: column; }
+    .job-phase {
+      margin: 28px 0 7px;
+      color: var(--muted);
+      font: 11px/1 var(--data);
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+    .job-filename {
+      margin: 0;
+      overflow: hidden;
+      font: 680 21px/1.25 var(--display);
+      letter-spacing: -.025em;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .page-count {
+      margin: 45px 0 10px;
+      font: 650 clamp(42px, 6vw, 72px)/.95 var(--data);
+      letter-spacing: -.075em;
+    }
+    .page-caption {
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .progress-track {
+      height: 9px;
+      margin-top: 24px;
+      overflow: hidden;
+      border: 1px solid #b8c4d3;
+      border-radius: 2px;
+      background: #dbe3ed;
+    }
+    .progress-fill {
+      width: 0;
+      height: 100%;
+      background: var(--scan);
+      transition: width .35s ease;
+    }
+    .progress-fill.indeterminate {
+      width: 38%;
+      animation: scan 1.25s ease-in-out infinite alternate;
+    }
+    .job-metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 22px;
+    }
+    .metric {
+      padding: 13px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255,255,255,.72);
+    }
+    .metric-label {
+      display: block;
+      margin-bottom: 4px;
+      color: var(--muted);
+      font-size: 11px;
+    }
+    .metric-value { font: 650 16px/1.2 var(--data); }
+    .job-actions { margin-top: auto; padding-top: 24px; }
+    .cancel-button {
+      width: 100%;
+      padding: 11px 14px;
+      border: 1px solid #e0a5a0;
+      border-radius: 8px;
+      color: var(--danger);
+      background: var(--danger-soft);
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .cancel-button:hover { border-color: var(--danger); }
+    .cancel-button:disabled { cursor: wait; opacity: .55; }
+
+    .message {
+      margin-top: 18px;
+      padding: 15px 17px;
+      border: 1px solid #efb2ad;
+      border-radius: 10px;
+      color: var(--danger);
+      background: var(--danger-soft);
+    }
+    .result {
+      margin-top: 20px;
+      overflow: hidden;
+      border: 1px solid var(--line-strong);
+      border-radius: 16px;
+      background: var(--paper);
+      box-shadow: 0 14px 38px rgba(30,49,74,.08);
+    }
+    .result-head {
+      padding: 18px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      border-bottom: 1px solid var(--line);
+    }
+    .result-head strong { font: 680 17px/1.2 var(--display); }
+    .result-meta { margin-top: 3px; color: var(--muted); font-size: 12px; }
+    .download-button {
+      padding: 10px 15px;
+      border-radius: 8px;
+      color: #fff;
+      background: var(--ready);
+      font-weight: 700;
+      text-decoration: none;
+    }
+    pre {
+      max-height: 360px;
+      margin: 0;
+      padding: 20px;
+      overflow: auto;
+      color: #dbe8f8;
+      background: #10233f;
+      font: 12px/1.7 var(--data);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .hidden { display: none !important; }
+
+    @keyframes scan {
+      from { transform: translateX(-75%); }
+      to { transform: translateX(165%); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
+    }
+    @media (max-width: 860px) {
+      .intro { grid-template-columns: 1fr; }
+      .intro-copy { max-width: 600px; }
+      .workspace { grid-template-columns: 1fr; }
+      .status-panel { border-top: 1px solid var(--line); border-left: 0; }
+      .status-panel::before { width: 100%; height: 4px; }
+      .status-empty, .job-state { min-height: 330px; }
+    }
+    @media (max-width: 560px) {
+      .topbar-inner, main { width: min(100% - 22px, 1180px); }
+      .privacy { display: none; }
+      main { padding-top: 28px; }
+      .intro { margin-bottom: 16px; }
+      h1 { font-size: 36px; }
+      .input-panel, .status-panel { padding: 21px; }
+      .drop { min-height: 245px; padding: 24px 18px; }
+      .settings { grid-template-columns: 1fr; }
+      .result-head { align-items: flex-start; flex-direction: column; }
+      .download-button { width: 100%; text-align: center; }
+    }
   </style>
 </head>
 <body>
-  <header><div class="bar"><div class="brand">MarkItDown WebUI 2</div><div class="tagline">Local documents, local OCR, agent-ready MCP</div></div></header>
-  <main class="shell">
-    <div class="card">
-      <h1>Convert files to Markdown</h1>
-      <p class="lead">Documents and images are processed on this machine.</p>
-      <div id="drop" class="drop">
-        <strong>Drop a document or image here</strong>
-        <span class="small">or choose a file from this computer</span><br>
-        <button type="button">Choose file</button>
-        <input id="file" type="file" hidden accept=".pdf,.docx,.doc,.pptx,.ppt,.xlsx,.xls,.html,.htm,.csv,.json,.xml,.txt,.md,.jpg,.jpeg,.png,.webp,.bmp,.tif,.tiff">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div>
+          <div class="brand-name">MarkItDown WebUI 2</div>
+          <div class="brand-note">Local document bench</div>
+        </div>
       </div>
-      <div class="ocr">
-        <div><span class="ocr-title">Local image + scanned PDF OCR</span><span class="ready">{{ 'Ready' if ocr_capabilities.available else 'Unavailable' }}</span><div id="ocrStatus" class="small"></div></div>
-        <label>OCR engine<br><select id="engine" {% if not ocr_capabilities.available %}disabled{% endif %}>
-          <option value="auto">Auto · recommended</option>
-          {% if ocr_capabilities.unlimited_available %}<option value="unlimited">Unlimited-OCR · Apple MLX Int4</option>{% endif %}
-          {% if ocr_capabilities.rapidocr_cuda_available %}<option value="rapidocr-gpu">RapidOCR Small · NVIDIA CUDA</option>{% endif %}
-          {% if ocr_capabilities.rapidocr_available %}<option value="rapidocr-cpu">RapidOCR Small · CPU</option>{% endif %}
-          {% if ocr_capabilities.tesseract_available %}<option value="tesseract">Tesseract · CPU fallback</option>{% endif %}
-        </select></label>
-        <label>Tesseract language<br><select id="tesseractLanguages" {% if not ocr_capabilities.tesseract_available %}disabled{% endif %}>
-          {% for option in ocr_capabilities.tesseract_language_options %}
-          <option value="{{ option.value }}" {% if option.value == ocr_capabilities.default_tesseract_languages %}selected{% endif %}>{{ option.label }}{% if option.label != option.value %} · {{ option.value }}{% endif %}</option>
-          {% endfor %}
-        </select></label>
-      </div>
-      <div class="meta">Maximum file size: {{ max_file_size_mb }} MB<div class="chips"><span class="chip image">PDF + OCR fallback</span><span class="chip">Word</span><span class="chip">PowerPoint</span><span class="chip">Excel</span><span class="chip">HTML / Data</span><span class="chip">Text</span><span class="chip image">Images + OCR</span></div></div>
+      <div class="privacy"><span class="privacy-dot"></span>Processed only on this computer</div>
     </div>
-    <section id="loading" class="state hidden"><span class="spinner"></span><strong>Converting locally…</strong><div id="loadingText" class="small"></div></section>
-    <section id="error" class="state error hidden"></section>
-    <section id="result" class="state hidden"><div class="result-head"><div><strong>Markdown is ready</strong><div id="resultMeta" class="small"></div></div><a id="download" class="button">Download Markdown</a></div><pre id="preview"></pre></section>
+  </header>
+
+  <main>
+    <div class="intro">
+      <div>
+        <p class="eyebrow">Document to Markdown</p>
+        <h1>See every page make progress.</h1>
+      </div>
+      <p class="intro-copy">Convert documents locally. Scanned PDFs report their exact page progress, so long jobs never feel stuck.</p>
+    </div>
+
+    <section class="workspace">
+      <div class="input-panel">
+        <div class="panel-head">
+          <h2 class="panel-title">Choose a document</h2>
+          <span class="limit">UP TO {{ max_file_size_mb }} MB</span>
+        </div>
+        <div id="drop" class="drop" tabindex="0" role="button" aria-label="Choose a document or image">
+          <div>
+            <div class="drop-icon" aria-hidden="true"></div>
+            <strong>Drop a file onto the desk</strong>
+            <span class="drop-copy">PDF, Office, data, text and image formats</span><br>
+            <button class="choose-button" type="button">Choose file</button>
+            <input id="file" type="file" hidden accept=".pdf,.docx,.doc,.pptx,.ppt,.xlsx,.xls,.html,.htm,.csv,.json,.xml,.txt,.md,.jpg,.jpeg,.png,.webp,.bmp,.tif,.tiff">
+          </div>
+        </div>
+
+        <div class="settings">
+          <label class="field">OCR engine
+            <select id="engine" {% if not ocr_capabilities.available %}disabled{% endif %}>
+              <option value="auto">Auto · recommended</option>
+              {% if ocr_capabilities.unlimited_available %}<option value="unlimited">Unlimited-OCR · Apple MLX</option>{% endif %}
+              {% if ocr_capabilities.rapidocr_cuda_available %}<option value="rapidocr-gpu">RapidOCR · NVIDIA CUDA</option>{% endif %}
+              {% if ocr_capabilities.rapidocr_available %}<option value="rapidocr-cpu">RapidOCR · CPU</option>{% endif %}
+              {% if ocr_capabilities.tesseract_available %}<option value="tesseract">Tesseract · CPU</option>{% endif %}
+            </select>
+          </label>
+          <label class="field">Tesseract language
+            <select id="tesseractLanguages" {% if not ocr_capabilities.tesseract_available %}disabled{% endif %}>
+              {% for option in ocr_capabilities.tesseract_language_options %}
+              <option value="{{ option.value }}" {% if option.value == ocr_capabilities.default_tesseract_languages %}selected{% endif %}>{{ option.label }}{% if option.label != option.value %} · {{ option.value }}{% endif %}</option>
+              {% endfor %}
+            </select>
+          </label>
+        </div>
+        <div id="ocrStatus" class="capabilities"></div>
+      </div>
+
+      <aside class="status-panel" aria-live="polite">
+        <div id="emptyState" class="status-empty">
+          <span class="state-label">Ready</span>
+          <strong>Your document is processed here.</strong>
+          <div class="empty-line" aria-hidden="true"></div>
+          <p>For scanned PDFs, this panel will show the current page, total pages and elapsed time.</p>
+        </div>
+
+        <div id="jobState" class="job-state hidden">
+          <div><span id="stateLabel" class="state-label running">Working</span></div>
+          <div id="jobPhase" class="job-phase">Reading document</div>
+          <h3 id="jobFilename" class="job-filename"></h3>
+          <div id="pageCount" class="page-count">— / —</div>
+          <div id="pageCaption" class="page-caption">Preparing page count</div>
+          <div class="progress-track" role="progressbar" aria-label="Conversion progress">
+            <div id="progressFill" class="progress-fill indeterminate"></div>
+          </div>
+          <div class="job-metrics">
+            <div class="metric"><span class="metric-label">Elapsed</span><span id="elapsed" class="metric-value">00:00</span></div>
+            <div class="metric"><span class="metric-label">Progress</span><span id="percent" class="metric-value">Working</span></div>
+          </div>
+          <div class="job-actions"><button id="cancelButton" class="cancel-button" type="button">Cancel conversion</button></div>
+        </div>
+      </aside>
+    </section>
+
+    <div id="error" class="message hidden"></div>
+    <section id="result" class="result hidden">
+      <div class="result-head">
+        <div><strong>Markdown is ready</strong><div id="resultMeta" class="result-meta"></div></div>
+        <a id="download" class="download-button">Download Markdown</a>
+      </div>
+      <pre id="preview"></pre>
+    </section>
   </main>
+
   <script>
-    const caps={{ ocr_capabilities|tojson }};
-    const drop=document.getElementById('drop'), fileInput=document.getElementById('file'), engine=document.getElementById('engine'), tesseractLanguages=document.getElementById('tesseractLanguages');
-    const loading=document.getElementById('loading'), errorBox=document.getElementById('error'), result=document.getElementById('result');
-    const imageExt=new Set(['jpg','jpeg','png','webp','bmp','tif','tiff']);
-    const status=[];
-    if(caps.unlimited_available) status.push(`Unlimited-OCR ${caps.model_cached?'cached':'downloads on first use'}`);
-    if(caps.rapidocr_cuda_available) status.push('RapidOCR NVIDIA CUDA ready');
-    else if(caps.rapidocr_available) status.push('RapidOCR CPU ready');
-    if(caps.tesseract_available) status.push(`Tesseract ready · ${caps.tesseract_language_count} models`);
-    document.getElementById('ocrStatus').textContent=status.join(' · ')||'Run the installer to add OCR.';
-    fetch('/cleanup',{method:'POST'}).catch(()=>{});
-    const choose=()=>fileInput.click();
-    drop.addEventListener('click',choose);
-    for(const name of ['dragenter','dragover']) drop.addEventListener(name,e=>{e.preventDefault();drop.classList.add('drag');});
-    for(const name of ['dragleave','drop']) drop.addEventListener(name,e=>{e.preventDefault();drop.classList.remove('drag');});
-    drop.addEventListener('drop',e=>e.dataTransfer.files[0]&&convert(e.dataTransfer.files[0]));
-    fileInput.addEventListener('change',()=>fileInput.files[0]&&convert(fileInput.files[0]));
-    async function convert(file){
-      const ext=file.name.split('.').pop().toLowerCase(), isImage=imageExt.has(ext), isPdf=ext==='pdf';
-      if(file.size>{{ max_file_size_bytes }}) return fail('File exceeds the {{ max_file_size_mb }} MB limit.');
-      if(isImage&&!caps.available) return fail('Local OCR is not installed. Run the one-command installer again.');
-      result.classList.add('hidden'); errorBox.classList.add('hidden'); loading.classList.remove('hidden');
-      document.getElementById('loadingText').textContent=isImage
-        ? 'Running the selected local OCR engine.'
-        : isPdf
-          ? 'Reading PDF text; scanned pages automatically fall back to OCR and may take several minutes.'
-          : 'Reading document structure.';
-      const data=new FormData(); data.append('file',file); data.append('ocr_engine',engine.value); data.append('tesseract_languages',tesseractLanguages.value);
-      try { const response=await fetch('/convert',{method:'POST',body:data}); const body=await response.json(); if(!response.ok) throw new Error(body.error||'Conversion failed'); show(body); }
-      catch(error){ fail(error.message); } finally { loading.classList.add('hidden'); fileInput.value=''; }
+    const caps = {{ ocr_capabilities|tojson }};
+    const drop = document.getElementById('drop');
+    const fileInput = document.getElementById('file');
+    const engine = document.getElementById('engine');
+    const tesseractLanguages = document.getElementById('tesseractLanguages');
+    const emptyState = document.getElementById('emptyState');
+    const jobState = document.getElementById('jobState');
+    const stateLabel = document.getElementById('stateLabel');
+    const jobPhase = document.getElementById('jobPhase');
+    const jobFilename = document.getElementById('jobFilename');
+    const pageCount = document.getElementById('pageCount');
+    const pageCaption = document.getElementById('pageCaption');
+    const progressFill = document.getElementById('progressFill');
+    const elapsed = document.getElementById('elapsed');
+    const percent = document.getElementById('percent');
+    const cancelButton = document.getElementById('cancelButton');
+    const errorBox = document.getElementById('error');
+    const result = document.getElementById('result');
+    const imageExt = new Set(['jpg','jpeg','png','webp','bmp','tif','tiff']);
+    let activeJobId = null;
+    let activeFilename = '';
+    let jobStartedAt = null;
+    let jobFinishedAt = null;
+    let pollTimer = null;
+    let clockTimer = null;
+
+    const status = [];
+    if (caps.unlimited_available) status.push(`Unlimited-OCR ${caps.model_cached ? 'cached' : 'downloads on first use'}`);
+    if (caps.rapidocr_cuda_available) status.push('RapidOCR NVIDIA CUDA ready');
+    else if (caps.rapidocr_available) status.push('RapidOCR CPU ready');
+    if (caps.tesseract_available) status.push(`Tesseract ready · ${caps.tesseract_language_count} models`);
+    document.getElementById('ocrStatus').textContent = status.join('  /  ') || 'Run the installer to add local OCR.';
+    fetch('/cleanup', {method: 'POST'}).catch(() => {});
+
+    function choose(event) {
+      if (event.target === fileInput) return;
+      event.stopPropagation();
+      if (!activeJobId) fileInput.click();
     }
-    function fail(message){errorBox.textContent=message;errorBox.classList.remove('hidden');result.classList.add('hidden');}
-    function show(body){document.getElementById('preview').textContent=body.content_preview;document.getElementById('resultMeta').textContent=[body.file_type,body.ocr_engine].filter(Boolean).join(' · ');document.getElementById('download').href=body.download_url;errorBox.classList.add('hidden');result.classList.remove('hidden');}
+    drop.addEventListener('click', choose);
+    drop.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') choose(event);
+    });
+    for (const name of ['dragenter','dragover']) {
+      drop.addEventListener(name, event => {
+        event.preventDefault();
+        if (!activeJobId) drop.classList.add('drag');
+      });
+    }
+    for (const name of ['dragleave','drop']) {
+      drop.addEventListener(name, event => {
+        event.preventDefault();
+        drop.classList.remove('drag');
+      });
+    }
+    drop.addEventListener('drop', event => {
+      const file = event.dataTransfer.files[0];
+      if (file && !activeJobId) startConversion(file);
+    });
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files[0]) startConversion(fileInput.files[0]);
+    });
+    cancelButton.addEventListener('click', cancelConversion);
+
+    async function startConversion(file) {
+      const ext = file.name.split('.').pop().toLowerCase();
+      if (file.size > {{ max_file_size_bytes }}) return fail('File exceeds the {{ max_file_size_mb }} MB limit.');
+      if (imageExt.has(ext) && !caps.available) return fail('Local OCR is not installed. Run the installer again.');
+
+      resetOutput();
+      activeFilename = file.name;
+      jobStartedAt = Date.now();
+      renderPending('Uploading file');
+      const data = new FormData();
+      data.append('file', file);
+      data.append('ocr_engine', engine.value);
+      data.append('tesseract_languages', tesseractLanguages.value);
+
+      try {
+        const response = await fetch('/api/jobs', {method: 'POST', body: data});
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error || 'Conversion could not start.');
+        activeJobId = body.id;
+        renderJob(body);
+        pollTimer = window.setInterval(pollJob, 700);
+        clockTimer = window.setInterval(updateElapsed, 250);
+      } catch (error) {
+        finishTimers();
+        activeJobId = null;
+        drop.classList.remove('busy');
+        fail(error.message);
+        showEmpty();
+      } finally {
+        fileInput.value = '';
+      }
+    }
+
+    async function pollJob() {
+      if (!activeJobId) return;
+      try {
+        const response = await fetch(`/api/jobs/${activeJobId}`, {cache: 'no-store'});
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error || 'Progress is unavailable.');
+        renderJob(body);
+        if (['completed','failed','cancelled'].includes(body.status)) finishJob(body);
+      } catch (error) {
+        finishTimers();
+        fail(error.message);
+      }
+    }
+
+    async function cancelConversion() {
+      if (!activeJobId) return;
+      cancelButton.disabled = true;
+      cancelButton.textContent = 'Cancelling…';
+      try {
+        const response = await fetch(`/api/jobs/${activeJobId}`, {method: 'DELETE'});
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error || 'Could not cancel conversion.');
+        renderJob(body);
+      } catch (error) {
+        cancelButton.disabled = false;
+        cancelButton.textContent = 'Cancel conversion';
+        fail(error.message);
+      }
+    }
+
+    function renderPending(phase) {
+      emptyState.classList.add('hidden');
+      jobState.classList.remove('hidden');
+      drop.classList.add('busy');
+      stateLabel.className = 'state-label running';
+      stateLabel.textContent = 'Working';
+      jobPhase.textContent = phase;
+      jobFilename.textContent = activeFilename;
+      pageCount.textContent = '— / —';
+      pageCaption.textContent = 'Preparing page count';
+      progressFill.className = 'progress-fill indeterminate';
+      progressFill.style.width = '';
+      percent.textContent = 'Working';
+      cancelButton.disabled = true;
+      cancelButton.textContent = 'Preparing…';
+      updateElapsed();
+    }
+
+    function renderJob(job) {
+      emptyState.classList.add('hidden');
+      jobState.classList.remove('hidden');
+      drop.classList.add('busy');
+      if (job.started_at) jobStartedAt = job.started_at * 1000;
+      if (job.finished_at) jobFinishedAt = job.finished_at * 1000;
+      jobPhase.textContent = job.phase;
+      jobFilename.textContent = activeFilename;
+
+      if (job.total_pages) {
+        pageCount.textContent = `${job.current_page} / ${job.total_pages}`;
+        pageCaption.textContent = job.current_page
+          ? `Page ${job.current_page} of ${job.total_pages} recognized`
+          : `${job.total_pages} scanned pages found`;
+        progressFill.className = 'progress-fill';
+        progressFill.style.width = `${job.progress}%`;
+        percent.textContent = `${job.progress}%`;
+      } else {
+        pageCount.textContent = '— / —';
+        pageCaption.textContent = 'Analyzing document structure';
+        progressFill.className = 'progress-fill indeterminate';
+        progressFill.style.width = '';
+        percent.textContent = 'Working';
+      }
+
+      const terminal = ['completed','failed','cancelled'].includes(job.status);
+      stateLabel.className = `state-label ${job.status === 'completed' ? 'done' : terminal ? 'error' : 'running'}`;
+      stateLabel.textContent = job.status === 'completed' ? 'Complete' : job.status === 'cancelled' ? 'Cancelled' : job.status === 'failed' ? 'Stopped' : job.status === 'cancelling' ? 'Cancelling' : 'Working';
+      cancelButton.disabled = job.status === 'cancelling' || terminal;
+      cancelButton.textContent = job.status === 'cancelling' ? 'Cancelling…' : 'Cancel conversion';
+      cancelButton.classList.toggle('hidden', terminal);
+      updateElapsed();
+    }
+
+    function finishJob(job) {
+      finishTimers();
+      drop.classList.remove('busy');
+      if (job.status === 'completed') {
+        document.getElementById('preview').textContent = job.content_preview || '';
+        document.getElementById('resultMeta').textContent = [job.file_type, job.ocr_engine].filter(Boolean).join('  /  ');
+        document.getElementById('download').href = job.download_url;
+        result.classList.remove('hidden');
+      } else if (job.status === 'failed') {
+        fail(`Conversion failed: ${job.error || 'Unknown error'}`);
+      }
+      activeJobId = null;
+    }
+
+    function updateElapsed() {
+      if (!jobStartedAt) return;
+      const end = jobFinishedAt || Date.now();
+      const seconds = Math.max(0, Math.floor((end - jobStartedAt) / 1000));
+      const minutes = Math.floor(seconds / 60);
+      elapsed.textContent = `${String(minutes).padStart(2,'0')}:${String(seconds % 60).padStart(2,'0')}`;
+    }
+
+    function finishTimers() {
+      if (pollTimer) window.clearInterval(pollTimer);
+      if (clockTimer) window.clearInterval(clockTimer);
+      pollTimer = null;
+      clockTimer = null;
+    }
+
+    function resetOutput() {
+      finishTimers();
+      errorBox.classList.add('hidden');
+      result.classList.add('hidden');
+      jobFinishedAt = null;
+      cancelButton.classList.remove('hidden');
+    }
+
+    function showEmpty() {
+      jobState.classList.add('hidden');
+      emptyState.classList.remove('hidden');
+    }
+
+    function fail(message) {
+      errorBox.textContent = message;
+      errorBox.classList.remove('hidden');
+      result.classList.add('hidden');
+    }
   </script>
 </body>
 </html>

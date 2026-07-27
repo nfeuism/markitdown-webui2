@@ -4,11 +4,17 @@ from __future__ import annotations
 
 import os
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
+from threading import Event
 
 import pymupdf
 
 from local_ocr import LocalOcrImageConverter, OCR_ENGINES
+
+
+class ConversionCancelled(RuntimeError):
+    """Raised when a caller cancels an in-progress conversion."""
 
 
 def positive_int_env(name: str, default: int) -> int:
@@ -34,6 +40,8 @@ def ocr_scanned_pdf(
     path: str | Path,
     ocr_engine: str = "auto",
     tesseract_languages: str | None = None,
+    progress_callback: Callable[[int, int], None] | None = None,
+    cancel_event: Event | None = None,
 ) -> tuple[str, str | None]:
     """Render and OCR a PDF one page at a time.
 
@@ -59,6 +67,8 @@ def ocr_scanned_pdf(
     try:
         if document.page_count == 0:
             return "", None
+        if progress_callback is not None:
+            progress_callback(0, document.page_count)
 
         with tempfile.TemporaryDirectory(
             prefix="markitdown-pdf-ocr-",
@@ -66,6 +76,8 @@ def ocr_scanned_pdf(
         ) as temp_directory:
             temp_path = Path(temp_directory)
             for index in range(document.page_count):
+                if cancel_event is not None and cancel_event.is_set():
+                    raise ConversionCancelled("Conversion cancelled")
                 page_number = index + 1
                 print(
                     f"PDF OCR page {page_number}/{document.page_count}: "
@@ -90,6 +102,8 @@ def ocr_scanned_pdf(
 
                 if text:
                     sections.append(f"## 第 {page_number} 页\n\n{text}")
+                if progress_callback is not None:
+                    progress_callback(page_number, document.page_count)
 
         return "\n\n---\n\n".join(sections).strip(), image_converter.last_engine
     finally:

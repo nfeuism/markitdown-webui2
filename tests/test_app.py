@@ -1,13 +1,34 @@
 import io
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
-from app import app, sanitize_uploaded_name
+from app import (
+    ConversionJob,
+    app,
+    conversion_jobs,
+    sanitize_uploaded_name,
+)
+from converter_service import ConversionOutput
 
 
 class AppTests(unittest.TestCase):
     def setUp(self):
         app.config.update(TESTING=True)
+        self.temp_directory = tempfile.TemporaryDirectory()
+        self.upload_patch = patch(
+            "app.UPLOAD_DIR",
+            Path(self.temp_directory.name),
+        )
+        self.upload_patch.start()
+        conversion_jobs.clear()
         self.client = app.test_client()
+
+    def tearDown(self):
+        conversion_jobs.clear()
+        self.upload_patch.stop()
+        self.temp_directory.cleanup()
 
     def test_health(self):
         response = self.client.get("/health")
@@ -68,6 +89,72 @@ class AppTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertIn("Invalid Tesseract language", response.get_json()["error"])
+
+    @patch("app.convert_path")
+    @patch("app.Thread")
+    def test_background_job_reports_page_progress(
+        self,
+        thread_class,
+        convert,
+    ):
+        class ImmediateThread:
+            def __init__(self, target, args, **_kwargs):
+                self.target = target
+                self.args = args
+
+            def start(self):
+                self.target(*self.args)
+
+        thread_class.side_effect = ImmediateThread
+
+        def convert_with_progress(
+            _path,
+            *,
+            progress_callback,
+            **_kwargs,
+        ):
+            progress_callback(0, 3)
+            progress_callback(1, 3)
+            return ConversionOutput(
+                markdown="page one",
+                source_path="/tmp/scan.pdf",
+                mime_type="application/pdf",
+                ocr_engine="Tesseract (chi_sim+eng)",
+            )
+
+        convert.side_effect = convert_with_progress
+        response = self.client.post(
+            "/api/jobs",
+            data={"file": (io.BytesIO(b"%PDF fixture"), "scan.pdf")},
+            content_type="multipart/form-data",
+        )
+
+        self.assertEqual(response.status_code, 202)
+        body = response.get_json()
+        self.assertEqual(body["status"], "completed")
+        self.assertEqual(body["current_page"], 1)
+        self.assertEqual(body["total_pages"], 3)
+        self.assertEqual(body["progress"], 33)
+        self.assertIn("download_url", body)
+        self.assertEqual(body["content_preview"], "page one")
+
+    def test_cancel_job_sets_cancellation_event(self):
+        input_path = Path(self.temp_directory.name) / "queued.pdf"
+        input_path.write_bytes(b"%PDF fixture")
+        job = ConversionJob(
+            id="job-1",
+            input_path=input_path,
+            output_name="job-1.md",
+            ocr_engine="auto",
+            tesseract_languages="chi_sim+eng",
+        )
+        conversion_jobs[job.id] = job
+
+        response = self.client.delete("/api/jobs/job-1")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["status"], "cancelling")
+        self.assertTrue(job.cancel_event.is_set())
 
 
 if __name__ == "__main__":
