@@ -172,6 +172,22 @@ class LocalOcrTests(unittest.TestCase):
             converter.last_engine, "RapidOCR PP-OCRv6 Small (CPU fallback)"
         )
 
+    def test_auto_does_not_run_experimental_unlimited_ocr(self):
+        converter = LocalOcrImageConverter(engine="auto")
+        with patch("local_ocr._mlx_supported", return_value=True):
+            with patch("local_ocr._rapidocr_cuda_available", return_value=False):
+                with patch("local_ocr._rapidocr_available", return_value=True):
+                    with patch(
+                        "local_ocr._run_rapidocr",
+                        return_value="stable local text",
+                    ):
+                        with patch("local_ocr._run_unlimited_ocr") as unlimited:
+                            self.assertEqual(
+                                converter._convert_path("image.png"),
+                                "stable local text",
+                            )
+        unlimited.assert_not_called()
+
     def test_explicit_rapidocr_gpu(self):
         converter = LocalOcrImageConverter(engine="rapidocr-gpu")
         with patch("local_ocr._run_rapidocr", return_value="GPU text") as runner:

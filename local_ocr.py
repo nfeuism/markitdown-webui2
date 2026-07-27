@@ -21,6 +21,7 @@ DEFAULT_PROMPT = "<image>document parsing."
 DEFAULT_TESSERACT_LANGUAGES = "chi_sim+eng"
 OCR_ENGINES = {
     "auto",
+    "mineru",
     "unlimited",
     "rapidocr-gpu",
     "rapidocr-cpu",
@@ -160,6 +161,8 @@ def _tesseract_language_options(
 
 
 def get_ocr_capabilities() -> dict[str, Any]:
+    from mineru_cloud import get_mineru_capabilities
+
     model_id = os.getenv("MARKITDOWN_OCR_MODEL", DEFAULT_MODEL)
     unlimited_available = _mlx_supported()
     rapidocr_available = _rapidocr_available()
@@ -167,8 +170,14 @@ def get_ocr_capabilities() -> dict[str, Any]:
     tesseract_available = shutil.which("tesseract") is not None
     tesseract_languages = get_tesseract_languages()
     default_tesseract_languages = normalize_tesseract_languages()
+    mineru = get_mineru_capabilities()
     return {
-        "available": unlimited_available or rapidocr_available or tesseract_available,
+        "available": (
+            unlimited_available
+            or rapidocr_available
+            or tesseract_available
+            or mineru["configured"]
+        ),
         "default_engine": "auto",
         "unlimited_available": unlimited_available,
         "rapidocr_available": rapidocr_available,
@@ -183,7 +192,9 @@ def get_ocr_capabilities() -> dict[str, Any]:
         "default_tesseract_languages": default_tesseract_languages,
         "model_id": model_id,
         "model_cached": _model_cache_path(model_id).exists(),
-        "local_only": True,
+        "unlimited_experimental": True,
+        "mineru": mineru,
+        "local_only": not mineru["configured"],
     }
 
 
@@ -386,7 +397,7 @@ def _run_tesseract(
 def _load_rapidocr(use_cuda: bool) -> Any:
     if not _rapidocr_available():
         raise RuntimeError(
-            "RapidOCR is not installed. Run the Windows installer again to add "
+            "RapidOCR is not installed. Run the installer again to add "
             "the PP-OCRv6 Small runtime."
         )
     if use_cuda and not _rapidocr_cuda_available():
@@ -471,10 +482,6 @@ class LocalOcrImageConverter(DocumentConverter):
 
         errors: list[str] = []
         candidates = []
-        if _mlx_supported():
-            candidates.append(
-                ("Unlimited-OCR (MLX Int4)", lambda: _run_unlimited_ocr(image_path))
-            )
         if _rapidocr_cuda_available():
             candidates.append(
                 (
@@ -499,6 +506,9 @@ class LocalOcrImageConverter(DocumentConverter):
                     ),
                 )
             )
+        # Unlimited-OCR is intentionally excluded from Auto. It is retained as
+        # an explicit experimental option because long-document generation can
+        # collapse into repeated phrases even when the runtime itself works.
 
         for label, runner in candidates:
             try:

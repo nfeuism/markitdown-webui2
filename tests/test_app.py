@@ -90,6 +90,50 @@ class AppTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("Invalid Tesseract language", response.get_json()["error"])
 
+    @patch("app.get_mineru_token", return_value=None)
+    def test_mineru_requires_user_token_or_local_configuration(self, _token):
+        response = self.client.post(
+            "/convert",
+            data={
+                "file": (io.BytesIO(b"image"), "scan.png"),
+                "ocr_engine": "mineru",
+                "cloud_consent": "yes",
+            },
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("token", response.get_json()["error"].lower())
+
+    @patch("app.convert_path")
+    @patch("app.get_mineru_token", return_value=None)
+    def test_mineru_accepts_one_time_token_without_returning_it(
+        self,
+        _configured_token,
+        convert,
+    ):
+        convert.return_value = ConversionOutput(
+            markdown="# cloud",
+            source_path="/tmp/scan.png",
+            mime_type="image/png",
+            ocr_engine="MinerU Cloud (vlm)",
+        )
+        response = self.client.post(
+            "/convert",
+            data={
+                "file": (io.BytesIO(b"image"), "scan.png"),
+                "ocr_engine": "mineru",
+                "cloud_consent": "yes",
+                "mineru_api_token": "temporary-test-token",
+            },
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("temporary-test-token", response.get_data(as_text=True))
+        self.assertEqual(
+            convert.call_args.kwargs["mineru_api_token"],
+            "temporary-test-token",
+        )
+
     @patch("app.convert_path")
     @patch("app.Thread")
     def test_background_job_reports_page_progress(

@@ -98,6 +98,16 @@
       font-size: 13px;
       font-weight: 650;
     }
+    .topbar-actions { display: flex; align-items: center; gap: 16px; }
+    .language-link {
+      padding: 6px 9px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--ink);
+      background: #fff;
+      font: 650 11px/1 var(--data);
+      text-decoration: none;
+    }
     .privacy-dot {
       width: 8px;
       height: 8px;
@@ -271,6 +281,37 @@
       margin-top: 15px;
       color: var(--muted);
       font: 11px/1.5 var(--data);
+    }
+    .cloud-notice {
+      display: none;
+      margin-top: 14px;
+      padding: 12px 13px;
+      border: 1px solid #e8c985;
+      border-radius: 8px;
+      color: #6b4b0b;
+      background: #fff8e8;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .cloud-notice.visible { display: block; }
+    .cloud-notice label { display: flex; align-items: flex-start; gap: 9px; }
+    .cloud-notice input { margin-top: 3px; accent-color: var(--scan); }
+    .cloud-notice a {
+      color: #235da8;
+      font-weight: 700;
+      text-decoration-thickness: 1px;
+      text-underline-offset: 2px;
+    }
+    .cloud-token {
+      display: block;
+      width: 100%;
+      margin: 10px 0;
+      padding: 10px 11px;
+      border: 1px solid #d9bd7d;
+      border-radius: 7px;
+      color: var(--ink);
+      background: #fff;
+      font: 12px/1.2 var(--data);
     }
 
     .state-label {
@@ -471,46 +512,50 @@
           <div class="brand-note">Local document bench</div>
         </div>
       </div>
-      <div class="privacy"><span class="privacy-dot"></span>Processed only on this computer</div>
+      <div class="topbar-actions">
+        <div id="privacyLabel" class="privacy"><span class="privacy-dot"></span><span id="privacyText" data-i18n="privacy_local">Local by default</span></div>
+        <a id="languageLink" class="language-link" href="?lang=en">English</a>
+      </div>
     </div>
   </header>
 
   <main>
     <div class="intro">
       <div>
-        <p class="eyebrow">Document to Markdown</p>
-        <h1>See every page make progress.</h1>
+        <p class="eyebrow" data-i18n="eyebrow">Document to Markdown</p>
+        <h1 data-i18n="headline">See every page make progress.</h1>
       </div>
-      <p class="intro-copy">Convert documents locally. Scanned PDFs report their exact page progress, so long jobs never feel stuck.</p>
+      <p class="intro-copy" data-i18n="intro">Convert locally with page progress, or explicitly choose MinerU cloud for difficult long documents.</p>
     </div>
 
     <section class="workspace">
       <div class="input-panel">
         <div class="panel-head">
-          <h2 class="panel-title">Choose a document</h2>
-          <span class="limit">UP TO {{ max_file_size_mb }} MB</span>
+          <h2 class="panel-title" data-i18n="choose_document">Choose a document</h2>
+          <span class="limit"><span data-i18n="up_to">UP TO</span> {{ max_file_size_mb }} MB</span>
         </div>
         <div id="drop" class="drop" tabindex="0" role="button" aria-label="Choose a document or image">
           <div>
             <div class="drop-icon" aria-hidden="true"></div>
-            <strong>Drop a file onto the desk</strong>
-            <span class="drop-copy">PDF, Office, data, text and image formats</span><br>
-            <button class="choose-button" type="button">Choose file</button>
+            <strong data-i18n="drop_file">Drop a file onto the desk</strong>
+            <span class="drop-copy" data-i18n="supported_formats">PDF, Office, data, text and image formats</span><br>
+            <button class="choose-button" type="button" data-i18n="choose_file">Choose file</button>
             <input id="file" type="file" hidden accept=".pdf,.docx,.doc,.pptx,.ppt,.xlsx,.xls,.html,.htm,.csv,.json,.xml,.txt,.md,.jpg,.jpeg,.png,.webp,.bmp,.tif,.tiff">
           </div>
         </div>
 
         <div class="settings">
-          <label class="field">OCR engine
+          <label class="field"><span data-i18n="ocr_engine">OCR engine</span>
             <select id="engine" {% if not ocr_capabilities.available %}disabled{% endif %}>
-              <option value="auto">Auto · recommended</option>
-              {% if ocr_capabilities.unlimited_available %}<option value="unlimited">Unlimited-OCR · Apple MLX</option>{% endif %}
-              {% if ocr_capabilities.rapidocr_cuda_available %}<option value="rapidocr-gpu">RapidOCR · NVIDIA CUDA</option>{% endif %}
-              {% if ocr_capabilities.rapidocr_available %}<option value="rapidocr-cpu">RapidOCR · CPU</option>{% endif %}
+              <option value="auto" data-i18n="engine_auto">Auto · recommended</option>
+              {% if ocr_capabilities.rapidocr_cuda_available %}<option value="rapidocr-gpu">RapidOCR PP-OCRv6 · NVIDIA CUDA</option>{% endif %}
+              {% if ocr_capabilities.rapidocr_available %}<option value="rapidocr-cpu">RapidOCR PP-OCRv6 · CPU</option>{% endif %}
               {% if ocr_capabilities.tesseract_available %}<option value="tesseract">Tesseract · CPU</option>{% endif %}
+              <option value="mineru" data-i18n="engine_mineru">MinerU Cloud · VLM</option>
+              {% if ocr_capabilities.unlimited_available %}<option value="unlimited" data-i18n="engine_unlimited">Unlimited-OCR · experimental</option>{% endif %}
             </select>
           </label>
-          <label class="field">Tesseract language
+          <label class="field"><span data-i18n="tesseract_language">Tesseract language</span>
             <select id="tesseractLanguages" {% if not ocr_capabilities.tesseract_available %}disabled{% endif %}>
               {% for option in ocr_capabilities.tesseract_language_options %}
               <option value="{{ option.value }}" {% if option.value == ocr_capabilities.default_tesseract_languages %}selected{% endif %}>{{ option.label }}{% if option.label != option.value %} · {{ option.value }}{% endif %}</option>
@@ -518,15 +563,20 @@
             </select>
           </label>
         </div>
+        <div id="cloudNotice" class="cloud-notice">
+          <input id="mineruToken" class="cloud-token" type="password" autocomplete="off" spellcheck="false" data-i18n-placeholder="{% if ocr_capabilities.mineru.configured %}token_configured{% else %}token_paste{% endif %}">
+          <div><span data-i18n="no_token">No token?</span> <a href="https://mineru.net/apiManage/token" target="_blank" rel="noopener noreferrer" data-i18n="apply_token">Apply / manage a MinerU API Token ↗</a></div>
+          <label><input id="cloudConsent" type="checkbox"><span data-i18n="cloud_consent">I understand this file will be uploaded to MinerU Cloud for parsing (maximum 200 MB and 200 PDF pages).</span></label>
+        </div>
         <div id="ocrStatus" class="capabilities"></div>
       </div>
 
       <aside class="status-panel" aria-live="polite">
         <div id="emptyState" class="status-empty">
-          <span class="state-label">Ready</span>
-          <strong>Your document is processed here.</strong>
+          <span class="state-label" data-i18n="ready">Ready</span>
+          <strong data-i18n="processed_here">Your document is processed here.</strong>
           <div class="empty-line" aria-hidden="true"></div>
-          <p>For scanned PDFs, this panel will show the current page, total pages and elapsed time.</p>
+          <p data-i18n="progress_help">For scanned PDFs, this panel will show the current page, total pages and elapsed time.</p>
         </div>
 
         <div id="jobState" class="job-state hidden">
@@ -539,10 +589,10 @@
             <div id="progressFill" class="progress-fill indeterminate"></div>
           </div>
           <div class="job-metrics">
-            <div class="metric"><span class="metric-label">Elapsed</span><span id="elapsed" class="metric-value">00:00</span></div>
-            <div class="metric"><span class="metric-label">Progress</span><span id="percent" class="metric-value">Working</span></div>
+            <div class="metric"><span class="metric-label" data-i18n="elapsed">Elapsed</span><span id="elapsed" class="metric-value">00:00</span></div>
+            <div class="metric"><span class="metric-label" data-i18n="progress">Progress</span><span id="percent" class="metric-value" data-i18n="working">Working</span></div>
           </div>
-          <div class="job-actions"><button id="cancelButton" class="cancel-button" type="button">Cancel conversion</button></div>
+          <div class="job-actions"><button id="cancelButton" class="cancel-button" type="button" data-i18n="cancel">Cancel conversion</button></div>
         </div>
       </aside>
     </section>
@@ -550,19 +600,156 @@
     <div id="error" class="message hidden"></div>
     <section id="result" class="result hidden">
       <div class="result-head">
-        <div><strong>Markdown is ready</strong><div id="resultMeta" class="result-meta"></div></div>
-        <a id="download" class="download-button">Download Markdown</a>
+        <div><strong data-i18n="markdown_ready">Markdown is ready</strong><div id="resultMeta" class="result-meta"></div></div>
+        <a id="download" class="download-button" data-i18n="download">Download Markdown</a>
       </div>
       <pre id="preview"></pre>
     </section>
   </main>
 
   <script>
+    const messages = {
+      'zh-CN': {
+        title: 'MarkItDown WebUI 2｜文档转 Markdown',
+        privacy_local: '默认本机处理',
+        privacy_cloud: '已选择 MinerU 云端',
+        eyebrow: '文档转 Markdown',
+        headline: '每一页，都看得见进度。',
+        intro: '默认在本机转换并显示逐页进度；遇到复杂长文档时，也可以明确选择 MinerU 云端。',
+        choose_document: '选择文档',
+        up_to: '最大',
+        drop_file: '把文件拖到这里',
+        supported_formats: '支持 PDF、Office、数据、文本和图片格式',
+        choose_file: '选择文件',
+        ocr_engine: 'OCR 引擎',
+        engine_auto: '自动 · 推荐',
+        engine_mineru: 'MinerU 云端 · VLM',
+        engine_unlimited: 'Unlimited-OCR · 实验性',
+        tesseract_language: 'Tesseract 语言',
+        token_configured: '本机已配置 Token，留空即可使用',
+        token_paste: '粘贴你的 MinerU API Token（仅用于本次任务）',
+        no_token: '还没有 Token？',
+        apply_token: '前往 MinerU 申请 / 管理 API Token ↗',
+        cloud_consent: '我知道该文件会上传到 MinerU 云端解析（最大 200 MB、PDF 最多 200 页）。',
+        ready: '就绪',
+        processed_here: '你的文档将在这里处理。',
+        progress_help: '扫描 PDF 会显示当前页、总页数和已经运行的时间。',
+        elapsed: '已运行',
+        progress: '进度',
+        working: '处理中',
+        cancel: '取消转换',
+        cancelling: '正在取消…',
+        preparing: '正在准备…',
+        stopped: '已停止',
+        cancelled: '已取消',
+        complete: '已完成',
+        uploading_file: '正在上传文件',
+        reading_document: '正在读取文档',
+        uploading_mineru: '正在安全上传到 MinerU',
+        mineru_parsing: 'MinerU 云端正在逐页解析',
+        recognizing_pages: '正在识别扫描页',
+        preparing_markdown: '正在生成 Markdown',
+        markdown_ready_phase: 'Markdown 已生成',
+        conversion_failed_phase: '转换失败',
+        waiting_to_start: '等待开始',
+        stopping_page: '将在当前页完成后停止',
+        preparing_pages: '正在统计页数',
+        analyzing: '正在分析文档结构',
+        page_progress: '第 {current} / {total} 页已识别',
+        pages_found: '共发现 {total} 个扫描页',
+        confirm_cloud: '请先确认同意上传到 MinerU 云端。',
+        file_too_large: '文件超过 {{ max_file_size_mb }} MB 上限。',
+        local_ocr_missing: '本地 OCR 尚未安装，请重新运行安装程序。',
+        conversion_failed: '转换失败：',
+        unknown_error: '未知错误',
+        start_failed: '无法开始转换。',
+        progress_unavailable: '无法获取转换进度。',
+        cancel_failed: '无法取消转换。',
+        rapid_cpu_ready: 'RapidOCR CPU 已就绪',
+        rapid_cuda_ready: 'RapidOCR NVIDIA CUDA 已就绪',
+        tesseract_ready: 'Tesseract 已就绪 · {count} 个模型',
+        mineru_ready: 'MinerU 云端已配置',
+        unlimited_experimental: 'Unlimited-OCR 实验性',
+        install_local_ocr: '请运行安装程序添加本地 OCR。',
+        markdown_ready: 'Markdown 已生成',
+        download: '下载 Markdown'
+      },
+      en: {
+        title: 'MarkItDown WebUI 2',
+        privacy_local: 'Local by default',
+        privacy_cloud: 'MinerU cloud upload selected',
+        eyebrow: 'Document to Markdown',
+        headline: 'See every page make progress.',
+        intro: 'Convert locally with page progress, or explicitly choose MinerU cloud for difficult long documents.',
+        choose_document: 'Choose a document',
+        up_to: 'UP TO',
+        drop_file: 'Drop a file onto the desk',
+        supported_formats: 'PDF, Office, data, text and image formats',
+        choose_file: 'Choose file',
+        ocr_engine: 'OCR engine',
+        engine_auto: 'Auto · recommended',
+        engine_mineru: 'MinerU Cloud · VLM',
+        engine_unlimited: 'Unlimited-OCR · experimental',
+        tesseract_language: 'Tesseract language',
+        token_configured: 'Local token configured — leave blank to use it',
+        token_paste: 'Paste your MinerU API token for this task',
+        no_token: 'No token?',
+        apply_token: 'Apply / manage a MinerU API Token ↗',
+        cloud_consent: 'I understand this file will be uploaded to MinerU Cloud for parsing (maximum 200 MB and 200 PDF pages).',
+        ready: 'Ready', processed_here: 'Your document is processed here.',
+        progress_help: 'For scanned PDFs, this panel will show the current page, total pages and elapsed time.',
+        elapsed: 'Elapsed', progress: 'Progress', working: 'Working',
+        cancel: 'Cancel conversion', cancelling: 'Cancelling…', preparing: 'Preparing…',
+        stopped: 'Stopped', cancelled: 'Cancelled', complete: 'Complete',
+        uploading_file: 'Uploading file', reading_document: 'Reading document',
+        uploading_mineru: 'Uploading securely to MinerU',
+        mineru_parsing: 'MinerU cloud is parsing pages',
+        recognizing_pages: 'Recognizing scanned pages',
+        preparing_markdown: 'Preparing Markdown', markdown_ready_phase: 'Markdown ready',
+        conversion_failed_phase: 'Conversion failed', waiting_to_start: 'Waiting to start',
+        stopping_page: 'Stopping after the current page',
+        preparing_pages: 'Preparing page count', analyzing: 'Analyzing document structure',
+        page_progress: 'Page {current} of {total} recognized',
+        pages_found: '{total} scanned pages found',
+        confirm_cloud: 'Confirm the MinerU cloud upload before starting.',
+        file_too_large: 'File exceeds the {{ max_file_size_mb }} MB limit.',
+        local_ocr_missing: 'Local OCR is not installed. Run the installer again.',
+        conversion_failed: 'Conversion failed: ', unknown_error: 'Unknown error',
+        start_failed: 'Conversion could not start.', progress_unavailable: 'Progress is unavailable.',
+        cancel_failed: 'Could not cancel conversion.',
+        rapid_cpu_ready: 'RapidOCR CPU ready', rapid_cuda_ready: 'RapidOCR NVIDIA CUDA ready',
+        tesseract_ready: 'Tesseract ready · {count} models', mineru_ready: 'MinerU Cloud configured',
+        unlimited_experimental: 'Unlimited-OCR experimental',
+        install_local_ocr: 'Run the installer to add local OCR.',
+        markdown_ready: 'Markdown is ready', download: 'Download Markdown'
+      }
+    };
+    const language = new URLSearchParams(window.location.search).get('lang') === 'en' ? 'en' : 'zh-CN';
+    const t = (key, values = {}) => Object.entries(values).reduce(
+      (text, [name, value]) => text.replaceAll(`{${name}}`, value),
+      messages[language][key] || key
+    );
+    document.documentElement.lang = language;
+    document.title = t('title');
+    document.querySelectorAll('[data-i18n]').forEach(element => {
+      element.textContent = t(element.dataset.i18n);
+    });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach(element => {
+      element.placeholder = t(element.dataset.i18nPlaceholder);
+    });
+    const languageLink = document.getElementById('languageLink');
+    languageLink.textContent = language === 'zh-CN' ? 'English' : '简体中文';
+    languageLink.href = language === 'zh-CN' ? '?lang=en' : '?lang=zh-CN';
+
     const caps = {{ ocr_capabilities|tojson }};
     const drop = document.getElementById('drop');
     const fileInput = document.getElementById('file');
     const engine = document.getElementById('engine');
     const tesseractLanguages = document.getElementById('tesseractLanguages');
+    const cloudNotice = document.getElementById('cloudNotice');
+    const cloudConsent = document.getElementById('cloudConsent');
+    const mineruToken = document.getElementById('mineruToken');
+    const privacyText = document.getElementById('privacyText');
     const emptyState = document.getElementById('emptyState');
     const jobState = document.getElementById('jobState');
     const stateLabel = document.getElementById('stateLabel');
@@ -585,11 +772,33 @@
     let clockTimer = null;
 
     const status = [];
-    if (caps.unlimited_available) status.push(`Unlimited-OCR ${caps.model_cached ? 'cached' : 'downloads on first use'}`);
-    if (caps.rapidocr_cuda_available) status.push('RapidOCR NVIDIA CUDA ready');
-    else if (caps.rapidocr_available) status.push('RapidOCR CPU ready');
-    if (caps.tesseract_available) status.push(`Tesseract ready · ${caps.tesseract_language_count} models`);
-    document.getElementById('ocrStatus').textContent = status.join('  /  ') || 'Run the installer to add local OCR.';
+    if (caps.rapidocr_cuda_available) status.push(t('rapid_cuda_ready'));
+    else if (caps.rapidocr_available) status.push(t('rapid_cpu_ready'));
+    if (caps.tesseract_available) status.push(t('tesseract_ready', {count: caps.tesseract_language_count}));
+    if (caps.mineru.configured) status.push(t('mineru_ready'));
+    if (caps.unlimited_available) status.push(t('unlimited_experimental'));
+    document.getElementById('ocrStatus').textContent = status.join('  /  ') || t('install_local_ocr');
+    const phaseTranslations = {
+      'Reading document': 'reading_document',
+      'Uploading securely to MinerU': 'uploading_mineru',
+      'MinerU cloud is parsing pages': 'mineru_parsing',
+      'Recognizing scanned pages': 'recognizing_pages',
+      'Preparing Markdown': 'preparing_markdown',
+      'Markdown ready': 'markdown_ready_phase',
+      'Conversion failed': 'conversion_failed_phase',
+      'Waiting to start': 'waiting_to_start',
+      'Stopping after the current page': 'stopping_page'
+    };
+    const translatedPhase = phase => t(phaseTranslations[phase] || phase);
+    function updateEngineNotice() {
+      const cloud = engine.value === 'mineru';
+      cloudNotice.classList.toggle('visible', cloud);
+      tesseractLanguages.disabled = engine.value !== 'tesseract';
+      privacyText.textContent = cloud ? t('privacy_cloud') : t('privacy_local');
+      if (!cloud) cloudConsent.checked = false;
+    }
+    engine.addEventListener('change', updateEngineNotice);
+    updateEngineNotice();
     fetch('/cleanup', {method: 'POST'}).catch(() => {});
 
     function choose(event) {
@@ -624,22 +833,26 @@
 
     async function startConversion(file) {
       const ext = file.name.split('.').pop().toLowerCase();
-      if (file.size > {{ max_file_size_bytes }}) return fail('File exceeds the {{ max_file_size_mb }} MB limit.');
-      if (imageExt.has(ext) && !caps.available) return fail('Local OCR is not installed. Run the installer again.');
+      if (file.size > {{ max_file_size_bytes }}) return fail(t('file_too_large'));
+      if (imageExt.has(ext) && !caps.available) return fail(t('local_ocr_missing'));
+      if (engine.value === 'mineru' && !cloudConsent.checked) return fail(t('confirm_cloud'));
 
       resetOutput();
       activeFilename = file.name;
       jobStartedAt = Date.now();
-      renderPending('Uploading file');
+      renderPending(t('uploading_file'));
       const data = new FormData();
       data.append('file', file);
       data.append('ocr_engine', engine.value);
       data.append('tesseract_languages', tesseractLanguages.value);
+      data.append('cloud_consent', cloudConsent.checked ? 'yes' : 'no');
+      data.append('mineru_api_token', engine.value === 'mineru' ? mineruToken.value : '');
 
       try {
         const response = await fetch('/api/jobs', {method: 'POST', body: data});
         const body = await response.json();
-        if (!response.ok) throw new Error(body.error || 'Conversion could not start.');
+        if (!response.ok) throw new Error(body.error || t('start_failed'));
+        if (engine.value === 'mineru') mineruToken.value = '';
         activeJobId = body.id;
         renderJob(body);
         pollTimer = window.setInterval(pollJob, 700);
@@ -660,7 +873,7 @@
       try {
         const response = await fetch(`/api/jobs/${activeJobId}`, {cache: 'no-store'});
         const body = await response.json();
-        if (!response.ok) throw new Error(body.error || 'Progress is unavailable.');
+        if (!response.ok) throw new Error(body.error || t('progress_unavailable'));
         renderJob(body);
         if (['completed','failed','cancelled'].includes(body.status)) finishJob(body);
       } catch (error) {
@@ -672,15 +885,15 @@
     async function cancelConversion() {
       if (!activeJobId) return;
       cancelButton.disabled = true;
-      cancelButton.textContent = 'Cancelling…';
+      cancelButton.textContent = t('cancelling');
       try {
         const response = await fetch(`/api/jobs/${activeJobId}`, {method: 'DELETE'});
         const body = await response.json();
-        if (!response.ok) throw new Error(body.error || 'Could not cancel conversion.');
+        if (!response.ok) throw new Error(body.error || t('cancel_failed'));
         renderJob(body);
       } catch (error) {
         cancelButton.disabled = false;
-        cancelButton.textContent = 'Cancel conversion';
+        cancelButton.textContent = t('cancel');
         fail(error.message);
       }
     }
@@ -690,16 +903,16 @@
       jobState.classList.remove('hidden');
       drop.classList.add('busy');
       stateLabel.className = 'state-label running';
-      stateLabel.textContent = 'Working';
+      stateLabel.textContent = t('working');
       jobPhase.textContent = phase;
       jobFilename.textContent = activeFilename;
       pageCount.textContent = '— / —';
-      pageCaption.textContent = 'Preparing page count';
+      pageCaption.textContent = t('preparing_pages');
       progressFill.className = 'progress-fill indeterminate';
       progressFill.style.width = '';
-      percent.textContent = 'Working';
+      percent.textContent = t('working');
       cancelButton.disabled = true;
-      cancelButton.textContent = 'Preparing…';
+      cancelButton.textContent = t('preparing');
       updateElapsed();
     }
 
@@ -709,30 +922,30 @@
       drop.classList.add('busy');
       if (job.started_at) jobStartedAt = job.started_at * 1000;
       if (job.finished_at) jobFinishedAt = job.finished_at * 1000;
-      jobPhase.textContent = job.phase;
+      jobPhase.textContent = translatedPhase(job.phase);
       jobFilename.textContent = activeFilename;
 
       if (job.total_pages) {
         pageCount.textContent = `${job.current_page} / ${job.total_pages}`;
         pageCaption.textContent = job.current_page
-          ? `Page ${job.current_page} of ${job.total_pages} recognized`
-          : `${job.total_pages} scanned pages found`;
+          ? t('page_progress', {current: job.current_page, total: job.total_pages})
+          : t('pages_found', {total: job.total_pages});
         progressFill.className = 'progress-fill';
         progressFill.style.width = `${job.progress}%`;
         percent.textContent = `${job.progress}%`;
       } else {
         pageCount.textContent = '— / —';
-        pageCaption.textContent = 'Analyzing document structure';
+        pageCaption.textContent = t('analyzing');
         progressFill.className = 'progress-fill indeterminate';
         progressFill.style.width = '';
-        percent.textContent = 'Working';
+        percent.textContent = t('working');
       }
 
       const terminal = ['completed','failed','cancelled'].includes(job.status);
       stateLabel.className = `state-label ${job.status === 'completed' ? 'done' : terminal ? 'error' : 'running'}`;
-      stateLabel.textContent = job.status === 'completed' ? 'Complete' : job.status === 'cancelled' ? 'Cancelled' : job.status === 'failed' ? 'Stopped' : job.status === 'cancelling' ? 'Cancelling' : 'Working';
+      stateLabel.textContent = job.status === 'completed' ? t('complete') : job.status === 'cancelled' ? t('cancelled') : job.status === 'failed' ? t('stopped') : job.status === 'cancelling' ? t('cancelling') : t('working');
       cancelButton.disabled = job.status === 'cancelling' || terminal;
-      cancelButton.textContent = job.status === 'cancelling' ? 'Cancelling…' : 'Cancel conversion';
+      cancelButton.textContent = job.status === 'cancelling' ? t('cancelling') : t('cancel');
       cancelButton.classList.toggle('hidden', terminal);
       updateElapsed();
     }
@@ -746,7 +959,7 @@
         document.getElementById('download').href = job.download_url;
         result.classList.remove('hidden');
       } else if (job.status === 'failed') {
-        fail(`Conversion failed: ${job.error || 'Unknown error'}`);
+        fail(`${t('conversion_failed')}${job.error || t('unknown_error')}`);
       }
       activeJobId = null;
     }
