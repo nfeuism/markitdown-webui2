@@ -9,6 +9,9 @@ NAME="markitdown-webui2"
 HF_HOME="${HF_HOME:-$HOME/.cache/huggingface}"
 MARKITDOWN_OCR_MODEL="${MARKITDOWN_OCR_MODEL:-sahilchachra/unlimited-ocr-4bit-mlx}"
 MARKITDOWN_OCR_MAX_TOKENS="${MARKITDOWN_OCR_MAX_TOKENS:-4096}"
+MARKITDOWN_PDF_OCR_ENGINE="${MARKITDOWN_PDF_OCR_ENGINE:-tesseract}"
+MARKITDOWN_PDF_OCR_DPI="${MARKITDOWN_PDF_OCR_DPI:-200}"
+MARKITDOWN_TESSERACT_TIMEOUT="${MARKITDOWN_TESSERACT_TIMEOUT:-120}"
 MAX_FILE_SIZE_MB="${MAX_FILE_SIZE_MB:-500}"
 
 if [ ! -x "$PY" ] || [ ! -f "$SERVER" ]; then
@@ -24,6 +27,9 @@ if command -v codex >/dev/null 2>&1; then
         --env "HF_HOME=$HF_HOME" \
         --env "MARKITDOWN_OCR_MODEL=$MARKITDOWN_OCR_MODEL" \
         --env "MARKITDOWN_OCR_MAX_TOKENS=$MARKITDOWN_OCR_MAX_TOKENS" \
+        --env "MARKITDOWN_PDF_OCR_ENGINE=$MARKITDOWN_PDF_OCR_ENGINE" \
+        --env "MARKITDOWN_PDF_OCR_DPI=$MARKITDOWN_PDF_OCR_DPI" \
+        --env "MARKITDOWN_TESSERACT_TIMEOUT=$MARKITDOWN_TESSERACT_TIMEOUT" \
         --env "MAX_FILE_SIZE_MB=$MAX_FILE_SIZE_MB" \
         "$NAME" -- "$PY" "$SERVER"
     echo "✅ Codex MCP registered"
@@ -36,6 +42,9 @@ if command -v claude >/dev/null 2>&1; then
         --env "HF_HOME=$HF_HOME" \
         --env "MARKITDOWN_OCR_MODEL=$MARKITDOWN_OCR_MODEL" \
         --env "MARKITDOWN_OCR_MAX_TOKENS=$MARKITDOWN_OCR_MAX_TOKENS" \
+        --env "MARKITDOWN_PDF_OCR_ENGINE=$MARKITDOWN_PDF_OCR_ENGINE" \
+        --env "MARKITDOWN_PDF_OCR_DPI=$MARKITDOWN_PDF_OCR_DPI" \
+        --env "MARKITDOWN_TESSERACT_TIMEOUT=$MARKITDOWN_TESSERACT_TIMEOUT" \
         --env "MAX_FILE_SIZE_MB=$MAX_FILE_SIZE_MB" \
         --transport stdio \
         "$NAME" -- "$PY" "$SERVER"
@@ -52,6 +61,9 @@ if command -v hermes >/dev/null 2>&1; then
         --env "HF_HOME=$HF_HOME" \
         "MARKITDOWN_OCR_MODEL=$MARKITDOWN_OCR_MODEL" \
         "MARKITDOWN_OCR_MAX_TOKENS=$MARKITDOWN_OCR_MAX_TOKENS" \
+        "MARKITDOWN_PDF_OCR_ENGINE=$MARKITDOWN_PDF_OCR_ENGINE" \
+        "MARKITDOWN_PDF_OCR_DPI=$MARKITDOWN_PDF_OCR_DPI" \
+        "MARKITDOWN_TESSERACT_TIMEOUT=$MARKITDOWN_TESSERACT_TIMEOUT" \
         "MAX_FILE_SIZE_MB=$MAX_FILE_SIZE_MB" \
         --args "$SERVER"
     if hermes mcp list 2>/dev/null | grep -q "$NAME"; then

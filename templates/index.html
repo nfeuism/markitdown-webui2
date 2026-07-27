@@ -54,7 +54,7 @@
         <input id="file" type="file" hidden accept=".pdf,.docx,.doc,.pptx,.ppt,.xlsx,.xls,.html,.htm,.csv,.json,.xml,.txt,.md,.jpg,.jpeg,.png,.webp,.bmp,.tif,.tiff">
       </div>
       <div class="ocr">
-        <div><span class="ocr-title">Local image OCR</span><span class="ready">{{ 'Ready' if ocr_capabilities.available else 'Unavailable' }}</span><div id="ocrStatus" class="small"></div></div>
+        <div><span class="ocr-title">Local image + scanned PDF OCR</span><span class="ready">{{ 'Ready' if ocr_capabilities.available else 'Unavailable' }}</span><div id="ocrStatus" class="small"></div></div>
         <label>OCR engine<br><select id="engine" {% if not ocr_capabilities.available %}disabled{% endif %}>
           <option value="auto">Auto · recommended</option>
           {% if ocr_capabilities.unlimited_available %}<option value="unlimited">Unlimited-OCR · Apple MLX Int4</option>{% endif %}
@@ -63,7 +63,7 @@
           {% if ocr_capabilities.tesseract_available %}<option value="tesseract">Tesseract · CPU fallback</option>{% endif %}
         </select></label>
       </div>
-      <div class="meta">Maximum file size: {{ max_file_size_mb }} MB<div class="chips"><span class="chip">PDF</span><span class="chip">Word</span><span class="chip">PowerPoint</span><span class="chip">Excel</span><span class="chip">HTML / Data</span><span class="chip">Text</span><span class="chip image">Images + OCR</span></div></div>
+      <div class="meta">Maximum file size: {{ max_file_size_mb }} MB<div class="chips"><span class="chip image">PDF + OCR fallback</span><span class="chip">Word</span><span class="chip">PowerPoint</span><span class="chip">Excel</span><span class="chip">HTML / Data</span><span class="chip">Text</span><span class="chip image">Images + OCR</span></div></div>
     </div>
     <section id="loading" class="state hidden"><span class="spinner"></span><strong>Converting locally…</strong><div id="loadingText" class="small"></div></section>
     <section id="error" class="state error hidden"></section>
@@ -88,11 +88,15 @@
     drop.addEventListener('drop',e=>e.dataTransfer.files[0]&&convert(e.dataTransfer.files[0]));
     fileInput.addEventListener('change',()=>fileInput.files[0]&&convert(fileInput.files[0]));
     async function convert(file){
-      const ext=file.name.split('.').pop().toLowerCase(), isImage=imageExt.has(ext);
+      const ext=file.name.split('.').pop().toLowerCase(), isImage=imageExt.has(ext), isPdf=ext==='pdf';
       if(file.size>{{ max_file_size_bytes }}) return fail('File exceeds the {{ max_file_size_mb }} MB limit.');
       if(isImage&&!caps.available) return fail('Local OCR is not installed. Run the one-command installer again.');
       result.classList.add('hidden'); errorBox.classList.add('hidden'); loading.classList.remove('hidden');
-      document.getElementById('loadingText').textContent=isImage?'Running the selected local OCR engine.':'Reading document structure.';
+      document.getElementById('loadingText').textContent=isImage
+        ? 'Running the selected local OCR engine.'
+        : isPdf
+          ? 'Reading PDF text; scanned pages automatically fall back to OCR and may take several minutes.'
+          : 'Reading document structure.';
       const data=new FormData(); data.append('file',file); data.append('ocr_engine',engine.value);
       try { const response=await fetch('/convert',{method:'POST',body:data}); const body=await response.json(); if(!response.ok) throw new Error(body.error||'Conversion failed'); show(body); }
       catch(error){ fail(error.message); } finally { loading.classList.add('hidden'); fileInput.value=''; }

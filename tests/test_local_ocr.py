@@ -136,6 +136,12 @@ class LocalOcrTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             LocalOcrImageConverter(engine="unknown")
 
+    def test_public_path_conversion_rejects_empty_output(self):
+        converter = LocalOcrImageConverter(engine="tesseract")
+        with patch.object(converter, "_convert_path", return_value="  "):
+            with self.assertRaisesRegex(RuntimeError, "empty output"):
+                converter.convert_path("image.png")
+
 
 if __name__ == "__main__":
     unittest.main()
