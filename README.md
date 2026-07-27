@@ -67,6 +67,12 @@ management commands, MCP setup, and troubleshooting.
 3. Choose a **Tesseract language** preset or any installed model when needed.
 4. Review the Markdown preview and select **Download Markdown**.
 
+Conversions run as local background jobs. Scanned PDFs show the exact current
+page and total page count, while the WebUI continuously displays elapsed time.
+**Cancel conversion** stops before the next OCR page and removes temporary page
+images. A non-OCR MarkItDown stage cannot be interrupted mid-parser, so a
+cancel request completes as soon as that current stage returns.
+
 On Apple Silicon, **Auto** uses Unlimited-OCR first. On Windows, it tries
 RapidOCR NVIDIA CUDA, then RapidOCR CPU. Tesseract remains the final fallback
 when installed.

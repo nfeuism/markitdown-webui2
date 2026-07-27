@@ -6,8 +6,9 @@ import os
 import sys
 import time
 import uuid
+from dataclasses import dataclass, field
 from pathlib import Path
-from threading import Lock
+from threading import Event, Lock, Thread
 
 # Isolate from any parent venv that may pollute sys.path (e.g. Hermes Agent's
 # bundled venv) — ensure the project's own .venv site-packages are searched
@@ -32,6 +33,7 @@ from local_ocr import (
     get_ocr_capabilities,
     normalize_tesseract_languages,
 )
+from pdf_ocr import ConversionCancelled
 
 
 def positive_int_env(name: str, default: int) -> int:
@@ -50,6 +52,142 @@ UPLOAD_DIR = Path(os.getenv("MARKITDOWN_UPLOAD_DIR", "uploads")).resolve()
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 app.config["MAX_CONTENT_LENGTH"] = MAX_FILE_SIZE_BYTES + 2 * 1024 * 1024
 conversion_lock = Lock()
+jobs_lock = Lock()
+
+
+@dataclass
+class ConversionJob:
+    id: str
+    input_path: Path
+    output_name: str
+    ocr_engine: str
+    tesseract_languages: str
+    status: str = "queued"
+    phase: str = "Waiting to start"
+    current_page: int = 0
+    total_pages: int = 0
+    created_at: float = field(default_factory=time.time)
+    started_at: float | None = None
+    finished_at: float | None = None
+    error: str | None = None
+    mime_type: str | None = None
+    used_ocr_engine: str | None = None
+    content_preview: str | None = None
+    cancel_event: Event = field(default_factory=Event, repr=False)
+
+    def payload(self) -> dict:
+        progress = (
+            round(self.current_page / self.total_pages * 100)
+            if self.total_pages
+            else None
+        )
+        return {
+            "id": self.id,
+            "status": self.status,
+            "phase": self.phase,
+            "current_page": self.current_page,
+            "total_pages": self.total_pages,
+            "progress": progress,
+            "created_at": self.created_at,
+            "started_at": self.started_at,
+            "finished_at": self.finished_at,
+            "error": self.error,
+            "file_type": self.mime_type,
+            "ocr_engine": self.used_ocr_engine,
+            "content_preview": self.content_preview,
+        }
+
+
+conversion_jobs: dict[str, ConversionJob] = {}
+
+
+def update_job(job: ConversionJob, **changes) -> None:
+    with jobs_lock:
+        for name, value in changes.items():
+            setattr(job, name, value)
+
+
+def job_payload(job: ConversionJob) -> dict:
+    with jobs_lock:
+        payload = job.payload()
+    if job.status == "completed":
+        payload["download_url"] = url_for(
+            "download_file",
+            filename=job.output_name,
+        )
+    return payload
+
+
+def run_conversion_job(job: ConversionJob) -> None:
+    lock_acquired = False
+    try:
+        while not conversion_lock.acquire(timeout=0.2):
+            if job.cancel_event.is_set():
+                raise ConversionCancelled("Conversion cancelled")
+        lock_acquired = True
+        if job.cancel_event.is_set():
+            raise ConversionCancelled("Conversion cancelled")
+        update_job(
+            job,
+            status="running",
+            phase="Reading document",
+            started_at=time.time(),
+        )
+
+        def report_progress(current_page: int, total_pages: int) -> None:
+            update_job(
+                job,
+                phase="Recognizing scanned pages",
+                current_page=current_page,
+                total_pages=total_pages,
+            )
+
+        result = convert_path(
+            job.input_path,
+            ocr_engine=job.ocr_engine,
+            tesseract_languages=job.tesseract_languages,
+            progress_callback=report_progress,
+            cancel_event=job.cancel_event,
+        )
+        if job.cancel_event.is_set():
+            raise ConversionCancelled("Conversion cancelled")
+
+        update_job(job, phase="Preparing Markdown")
+        output_path = UPLOAD_DIR / job.output_name
+        output_path.write_text(result.markdown + "\n", encoding="utf-8")
+        update_job(
+            job,
+            status="completed",
+            phase="Markdown ready",
+            finished_at=time.time(),
+            mime_type=result.mime_type,
+            used_ocr_engine=result.ocr_engine,
+            content_preview=(
+                result.markdown[:800] + "…"
+                if len(result.markdown) > 800
+                else result.markdown
+            ),
+        )
+    except ConversionCancelled:
+        update_job(
+            job,
+            status="cancelled",
+            phase="Conversion cancelled",
+            finished_at=time.time(),
+        )
+    except Exception as error:
+        app.logger.exception("Background conversion failed")
+        update_job(
+            job,
+            status="failed",
+            phase="Conversion failed",
+            error=str(error),
+            finished_at=time.time(),
+        )
+    finally:
+        if lock_acquired:
+            conversion_lock.release()
+        job.input_path.unlink(missing_ok=True)
 
 
 def allowed_file(filename: str) -> bool:
@@ -104,6 +242,78 @@ def ocr_capabilities():
 @app.errorhandler(RequestEntityTooLarge)
 def file_too_large(_error):
     return jsonify({"error": f"File exceeds the {MAX_FILE_SIZE_MB} MB limit."}), 413
+
+
+@app.post("/api/jobs")
+def create_conversion_job():
+    uploaded = request.files.get("file")
+    if uploaded is None or not uploaded.filename:
+        return jsonify({"error": "Choose a file first."}), 400
+    if not allowed_file(uploaded.filename):
+        return jsonify({"error": "This file type is not supported."}), 400
+
+    engine = request.form.get("ocr_engine", "auto").lower()
+    if engine not in OCR_ENGINES:
+        return jsonify({"error": "Unknown OCR engine."}), 400
+    try:
+        tesseract_languages = normalize_tesseract_languages(
+            request.form.get("tesseract_languages")
+        )
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
+
+    safe_name = sanitize_uploaded_name(uploaded.filename)
+    job_id = str(uuid.uuid4())
+    input_path = UPLOAD_DIR / f"{job_id}_{safe_name}"
+    try:
+        uploaded.save(input_path)
+        if input_path.stat().st_size > MAX_FILE_SIZE_BYTES:
+            input_path.unlink(missing_ok=True)
+            return jsonify(
+                {"error": f"File exceeds the {MAX_FILE_SIZE_MB} MB limit."}
+            ), 413
+
+        job = ConversionJob(
+            id=job_id,
+            input_path=input_path,
+            output_name=f"{job_id}_{Path(safe_name).stem}_converted.md",
+            ocr_engine=engine,
+            tesseract_languages=tesseract_languages,
+        )
+        with jobs_lock:
+            conversion_jobs[job_id] = job
+        Thread(
+            target=run_conversion_job,
+            args=(job,),
+            daemon=True,
+            name=f"conversion-{job_id[:8]}",
+        ).start()
+        return jsonify(job_payload(job)), 202
+    except Exception:
+        input_path.unlink(missing_ok=True)
+        raise
+
+
+@app.get("/api/jobs/<job_id>")
+def conversion_job_status(job_id: str):
+    with jobs_lock:
+        job = conversion_jobs.get(job_id)
+    if job is None:
+        return jsonify({"error": "Conversion job not found."}), 404
+    return jsonify(job_payload(job))
+
+
+@app.delete("/api/jobs/<job_id>")
+def cancel_conversion_job(job_id: str):
+    with jobs_lock:
+        job = conversion_jobs.get(job_id)
+        if job is None:
+            return jsonify({"error": "Conversion job not found."}), 404
+        if job.status not in {"completed", "failed", "cancelled"}:
+            job.cancel_event.set()
+            job.status = "cancelling"
+            job.phase = "Stopping after the current page"
+    return jsonify(job_payload(job))
 
 
 @app.post("/convert")
@@ -183,6 +393,14 @@ def cleanup_files():
         if path.is_file() and path.stat().st_mtime < cutoff:
             path.unlink()
             removed += 1
+    with jobs_lock:
+        stale_job_ids = [
+            job_id
+            for job_id, job in conversion_jobs.items()
+            if job.finished_at is not None and job.finished_at < cutoff
+        ]
+        for job_id in stale_job_ids:
+            del conversion_jobs[job_id]
     return jsonify({"success": True, "removed": removed})
 
 

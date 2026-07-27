@@ -68,6 +68,11 @@ RapidOCR NVIDIA CUDA → RapidOCR CPU → Tesseract（若另外安装）
 
 支持的图片包括 JPG、PNG、WebP、BMP 和 TIFF。其他输入包括 PDF、Word、PowerPoint、Excel、HTML、CSV、JSON、XML、TXT 和 Markdown。
 
+转换会在本机后台任务中运行。扫描 PDF 会显示“当前页／总页数”和已经运行的
+时间；点击“Cancel conversion”后，会在当前 OCR 页面结束时停止并清理临时
+图片。普通文档正在由 MarkItDown 解析时无法从中间强制终止，取消请求会在该
+阶段返回后生效。
+
 ## MCP 接入 Claude Code、Codex、Hermes Agent
 
 安装器会查找 `claude`、`codex`、`hermes` 命令，并注册用户级 stdio MCP 服务 `markitdown-webui2`。安装后请重启已经打开的 Agent 会话。

@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import mimetypes
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from threading import Event
 
 from markitdown import MarkItDown
 
 from local_ocr import IMAGE_EXTENSIONS, LocalOcrImageConverter, OCR_ENGINES
-from pdf_ocr import ocr_scanned_pdf
+from pdf_ocr import ConversionCancelled, ocr_scanned_pdf
 
 DOCUMENT_EXTENSIONS = {
     "pdf",
@@ -49,6 +51,8 @@ def convert_path(
     path: str | Path,
     ocr_engine: str = "auto",
     tesseract_languages: str | None = None,
+    progress_callback: Callable[[int, int], None] | None = None,
+    cancel_event: Event | None = None,
 ) -> ConversionOutput:
     """Convert one local file, with OCR fallback for images and scanned PDFs."""
     source = Path(path).expanduser().resolve()
@@ -58,6 +62,8 @@ def convert_path(
         raise ValueError(f"Unsupported file type: {source.suffix or '(none)'}")
     if ocr_engine not in OCR_ENGINES:
         raise ValueError(f"Unknown OCR engine: {ocr_engine}")
+    if cancel_event is not None and cancel_event.is_set():
+        raise ConversionCancelled("Conversion cancelled")
 
     extension = source.suffix.lower().lstrip(".")
     image_converter = None
@@ -78,6 +84,8 @@ def convert_path(
         markdown = ""
     else:
         result = markitdown.convert(str(source))
+        if cancel_event is not None and cancel_event.is_set():
+            raise ConversionCancelled("Conversion cancelled")
         markdown = result.text_content.strip()
         if image_converter is not None:
             ocr_engine_name = image_converter.last_engine
@@ -86,6 +94,8 @@ def convert_path(
                 source,
                 ocr_engine=ocr_engine,
                 tesseract_languages=tesseract_languages,
+                progress_callback=progress_callback,
+                cancel_event=cancel_event,
             )
         if not markdown:
             raise RuntimeError("Conversion returned empty Markdown")

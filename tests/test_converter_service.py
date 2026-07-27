@@ -76,6 +76,8 @@ class ConverterServiceTests(unittest.TestCase):
             source.resolve(),
             ocr_engine="auto",
             tesseract_languages=None,
+            progress_callback=None,
+            cancel_event=None,
         )
         self.assertIn("扫描件正文", result.markdown)
         self.assertEqual(result.ocr_engine, "Tesseract (chi_sim+eng)")
