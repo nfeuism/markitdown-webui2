@@ -1,5 +1,7 @@
 # MarkItDown WebUI 2
 
+[English](README.md) | [简体中文](README.zh-CN.md)
+
 Local document-to-Markdown WebUI with image OCR and automatic MCP integration
 for **Claude Code, Codex, and Hermes Agent**.
 
@@ -7,6 +9,7 @@ for **Claude Code, Codex, and Hermes Agent**.
 - Microsoft MarkItDown for PDF, Office, HTML, data, and text files
 - Automatic page-by-page OCR when a scanned PDF has no text layer
 - Unlimited-OCR MLX Int4 for layout-aware OCR on Apple Silicon
+- RapidOCR PP-OCRv6 Small with NVIDIA CUDA and automatic CPU fallback on Windows
 - Tesseract fallback for fast Chinese and English OCR
 - A local stdio MCP server with no API key and no cloud upload
 
@@ -36,6 +39,27 @@ The command is safe to run again to update or repair an installation. If you
 prefer to inspect scripts before executing them, clone the repository and run
 `./install.sh` locally.
 
+## One-command install (Windows)
+
+Open **PowerShell** and run:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/nfeuism/markitdown-webui2/main/scripts/bootstrap.ps1 | iex"
+```
+
+Then open the WebUI:
+
+```powershell
+Start-Process http://localhost:5001
+```
+
+The installer detects `nvidia-smi`. On a supported NVIDIA system it installs
+ONNX Runtime CUDA for the bundled PP-OCRv6 Small Chinese/English models. If
+CUDA is unavailable or GPU inference fails, **Auto** immediately retries the
+same small models on CPU. A PC without NVIDIA hardware installs the CPU runtime
+directly. See the [Chinese guide](README.zh-CN.md) for prerequisites,
+management commands, MCP setup, and troubleshooting.
+
 ## WebUI workflow
 
 1. Drag in a document, screenshot, scanned image, or scanned PDF.
@@ -43,7 +67,10 @@ prefer to inspect scripts before executing them, clone the repository and run
 3. Review the Markdown preview.
 4. Select **Download Markdown**.
 
-For images, **Auto** uses Unlimited-OCR first and falls back to Tesseract.
+On Apple Silicon, **Auto** uses Unlimited-OCR first. On Windows, it tries
+RapidOCR NVIDIA CUDA, then RapidOCR CPU. Tesseract remains the final fallback
+when installed.
+
 For PDFs, MarkItDown text extraction runs first. If the result is empty, the
 service renders and OCRs one page at a time, deleting each temporary image
 immediately. Automatic scanned-PDF fallback defaults to Tesseract because a PDF
@@ -74,12 +101,18 @@ The MCP server exposes:
 |---|---|
 | `ocr_status` | Show available OCR engines and model-cache state. |
 | `convert_file` | Convert any supported local document or image. |
-| `ocr_image` | OCR a local image with Auto, Unlimited-OCR, or Tesseract. |
+| `ocr_image` | OCR an image with Auto, Unlimited-OCR, RapidOCR GPU/CPU, or Tesseract. |
 
 Re-register installed clients at any time:
 
 ```bash
 ~/Library/Application\ Support/MarkItDownWebUI2/runtime/install-mcp.sh
+```
+
+On Windows:
+
+```powershell
+& "$env:LOCALAPPDATA\MarkItDownWebUI2\runtime\install-mcp.ps1"
 ```
 
 This setup follows the current stdio MCP configuration documented by
@@ -132,7 +165,7 @@ Unlimited-OCR through MLX requires an Apple Silicon Mac. Other Macs can use
 Tesseract when it is installed. The WebUI binds only to `127.0.0.1`; it is not
 exposed to the LAN or internet.
 
-## Manual development setup
+## Manual development setup (macOS)
 
 ```bash
 git clone https://github.com/nfeuism/markitdown-webui2.git
@@ -178,7 +211,8 @@ low-resolution scans.
 ## Acknowledgements
 
 Built around [Microsoft MarkItDown](https://github.com/microsoft/markitdown),
-[Baidu Unlimited-OCR](https://huggingface.co/baidu/Unlimited-OCR), MLX, and
+[Baidu Unlimited-OCR](https://huggingface.co/baidu/Unlimited-OCR),
+[RapidOCR](https://github.com/RapidAI/RapidOCR), MLX, ONNX Runtime, and
 Tesseract. This repository is independently maintained and is not a GitHub fork.
 
 ## License

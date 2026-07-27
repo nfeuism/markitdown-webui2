@@ -4,13 +4,30 @@
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 from typing import Literal
+
+# Isolate from any parent venv that may pollute sys.path (e.g. Hermes Agent's
+# bundled venv) — ensure the project's own .venv site-packages are searched
+# first so native dependencies (Pillow, onnxruntime) load correctly.
+_VENV = os.path.dirname(os.path.dirname(sys.executable))
+_SITE_PACKAGES = os.path.join(_VENV, "Lib", "site-packages") if os.name == "nt" else os.path.join(
+    _VENV, "lib", f"python{sys.version_info.major}.{sys.version_info.minor}", "site-packages"
+)
+if os.path.isdir(_SITE_PACKAGES):
+    while _SITE_PACKAGES in sys.path:
+        sys.path.remove(_SITE_PACKAGES)
+    sys.path.insert(0, _SITE_PACKAGES)
 
 from mcp.server.fastmcp import FastMCP
 
 from converter_service import convert_path
 from local_ocr import IMAGE_EXTENSIONS, get_ocr_capabilities
+
+OcrEngine = Literal[
+    "auto", "unlimited", "rapidocr-gpu", "rapidocr-cpu", "tesseract"
+]
 
 MAX_FILE_SIZE_MB = int(os.getenv("MAX_FILE_SIZE_MB", "500"))
 MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
@@ -36,7 +53,7 @@ def _checked_file(path: str) -> Path:
 
 def _convert(
     file_path: str,
-    ocr_engine: Literal["auto", "unlimited", "tesseract"],
+    ocr_engine: OcrEngine,
     output_path: str | None,
 ) -> dict:
     source = _checked_file(file_path)
@@ -59,7 +76,7 @@ def ocr_status() -> dict:
 @mcp.tool()
 def convert_file(
     file_path: str,
-    ocr_engine: Literal["auto", "unlimited", "tesseract"] = "auto",
+    ocr_engine: OcrEngine = "auto",
     output_path: str | None = None,
 ) -> dict:
     """Convert a local document or image to Markdown."""
@@ -69,7 +86,7 @@ def convert_file(
 @mcp.tool()
 def ocr_image(
     file_path: str,
-    ocr_engine: Literal["auto", "unlimited", "tesseract"] = "auto",
+    ocr_engine: OcrEngine = "auto",
     output_path: str | None = None,
 ) -> dict:
     """OCR a local image and return layout-aware Markdown."""

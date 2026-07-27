@@ -3,10 +3,23 @@
 from __future__ import annotations
 
 import os
+import sys
 import time
 import uuid
 from pathlib import Path
 from threading import Lock
+
+# Isolate from any parent venv that may pollute sys.path (e.g. Hermes Agent's
+# bundled venv) — ensure the project's own .venv site-packages are searched
+# first so native dependencies (Pillow, onnxruntime) load correctly.
+_VENV = os.path.dirname(os.path.dirname(sys.executable))
+_SITE_PACKAGES = os.path.join(_VENV, "Lib", "site-packages") if os.name == "nt" else os.path.join(
+    _VENV, "lib", f"python{sys.version_info.major}.{sys.version_info.minor}", "site-packages"
+)
+if os.path.isdir(_SITE_PACKAGES):
+    while _SITE_PACKAGES in sys.path:
+        sys.path.remove(_SITE_PACKAGES)
+    sys.path.insert(0, _SITE_PACKAGES)
 
 from flask import Flask, jsonify, render_template, request, send_file, url_for
 from werkzeug.exceptions import RequestEntityTooLarge
@@ -38,12 +51,21 @@ def allowed_file(filename: str) -> bool:
     return Path(filename).suffix.lower().lstrip(".") in SUPPORTED_EXTENSIONS
 
 
-def safe_upload_name(filename: str) -> str:
-    """Sanitize an upload name without losing its validated extension."""
-    original = Path(filename).name
-    suffix = Path(original).suffix.lower()
-    stem = secure_filename(Path(original).stem).strip("._") or "upload"
-    return f"{stem}{suffix}"
+def sanitize_uploaded_name(filename: str) -> str:
+    """Return a filesystem-safe filename that preserves the original extension.
+
+    ``werkzeug.utils.secure_filename`` strips any character that is not ASCII,
+    which means non-ASCII stems (e.g. ``中文文件``) collapse to an empty string
+    and the suffix is dropped too. Downstream tools like MarkItDown rely on the
+    suffix to pick the right converter, so we sanitize the stem and reattach a
+    suffix we already validated against :data:`SUPPORTED_EXTENSIONS`.
+    """
+    extension = Path(filename).suffix.lower()
+    if extension.startswith(".") and extension.lstrip(".").lower() in SUPPORTED_EXTENSIONS:
+        safe_stem = secure_filename(Path(filename).stem) or "file"
+        return f"{safe_stem}{extension}"
+    safe_name = secure_filename(filename)
+    return safe_name or "file"
 
 
 @app.get("/")
@@ -58,7 +80,15 @@ def index():
 
 @app.get("/health")
 def health():
-    return jsonify({"status": "ok", "ocr": get_ocr_capabilities()})
+    return jsonify(
+        {
+            "status": "ok",
+            "ocr": get_ocr_capabilities(),
+            "sys_path_preview": [
+                p for p in sys.path if p
+            ][:5],
+        }
+    )
 
 
 @app.get("/api/ocr-capabilities")
@@ -88,7 +118,7 @@ def convert_file():
         if engine not in OCR_ENGINES:
             return jsonify({"error": "Unknown OCR engine."}), 400
 
-        safe_name = safe_upload_name(uploaded.filename)
+        safe_name = sanitize_uploaded_name(uploaded.filename)
         input_path = UPLOAD_DIR / f"{uuid.uuid4()}_{safe_name}"
         uploaded.save(input_path)
         if input_path.stat().st_size > MAX_FILE_SIZE_BYTES:
@@ -123,10 +153,11 @@ def convert_file():
 @app.get("/download/<filename>")
 def download_file(filename: str):
     safe_name = secure_filename(filename)
-    path = UPLOAD_DIR / safe_name
-    if safe_name != filename or not path.is_file():
+    # ``secure_filename`` collapses an all-non-ASCII input to an empty string,
+    # which would otherwise compare equal to itself and let the request through.
+    if not safe_name or safe_name != filename or not Path(UPLOAD_DIR, safe_name).is_file():
         return jsonify({"error": "File not found."}), 404
-    return send_file(path, as_attachment=True, download_name=Path(safe_name).name)
+    return send_file(UPLOAD_DIR / safe_name, as_attachment=True, download_name=safe_name)
 
 
 @app.post("/cleanup")

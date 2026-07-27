@@ -1,0 +1,4 @@
+# Small Chinese/English OCR models are bundled in the RapidOCR wheel.
+rapidocr>=3.9,<4
+
+# install.ps1 selects exactly one of onnxruntime-gpu or onnxruntime.

@@ -62,16 +62,23 @@ def convert_path(path: str | Path, ocr_engine: str = "auto") -> ConversionOutput
         image_converter = LocalOcrImageConverter(engine=ocr_engine)
         markitdown.register_converter(image_converter, priority=-1.0)
 
-    result = markitdown.convert(str(source))
-    markdown = result.text_content.strip()
     ocr_engine_name = image_converter.last_engine if image_converter else None
-    if not markdown and extension == "pdf":
-        markdown, ocr_engine_name = ocr_scanned_pdf(
-            source,
-            ocr_engine=ocr_engine,
-        )
-    if not markdown:
-        raise RuntimeError("Conversion returned empty Markdown")
+    # An empty source file (think a blank .txt or an empty .html stub) is
+    # legitimate input -- MarkItDown returns an empty string, which is the
+    # correct outcome, not a failure. Only flag *non-empty* documents that
+    # produced nothing as a real conversion error (OCR silence, etc.).
+    if source.stat().st_size == 0:
+        markdown = ""
+    else:
+        result = markitdown.convert(str(source))
+        markdown = result.text_content.strip()
+        if not markdown and extension == "pdf":
+            markdown, ocr_engine_name = ocr_scanned_pdf(
+                source,
+                ocr_engine=ocr_engine,
+            )
+        if not markdown:
+            raise RuntimeError("Conversion returned empty Markdown")
 
     mime_type = mimetypes.guess_type(source.name)[0] or "application/octet-stream"
     return ConversionOutput(
