@@ -26,7 +26,12 @@ from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.utils import secure_filename
 
 from converter_service import SUPPORTED_EXTENSIONS, convert_path
-from local_ocr import IMAGE_EXTENSIONS, OCR_ENGINES, get_ocr_capabilities
+from local_ocr import (
+    IMAGE_EXTENSIONS,
+    OCR_ENGINES,
+    get_ocr_capabilities,
+    normalize_tesseract_languages,
+)
 
 
 def positive_int_env(name: str, default: int) -> int:
@@ -117,6 +122,12 @@ def convert_file():
         engine = request.form.get("ocr_engine", "auto").lower()
         if engine not in OCR_ENGINES:
             return jsonify({"error": "Unknown OCR engine."}), 400
+        try:
+            tesseract_languages = normalize_tesseract_languages(
+                request.form.get("tesseract_languages")
+            )
+        except ValueError as error:
+            return jsonify({"error": str(error)}), 400
 
         safe_name = sanitize_uploaded_name(uploaded.filename)
         input_path = UPLOAD_DIR / f"{uuid.uuid4()}_{safe_name}"
@@ -124,7 +135,11 @@ def convert_file():
         if input_path.stat().st_size > MAX_FILE_SIZE_BYTES:
             return jsonify({"error": f"File exceeds the {MAX_FILE_SIZE_MB} MB limit."}), 413
 
-        result = convert_path(input_path, ocr_engine=engine)
+        result = convert_path(
+            input_path,
+            ocr_engine=engine,
+            tesseract_languages=tesseract_languages,
+        )
         output_name = f"{uuid.uuid4()}_{Path(safe_name).stem}_converted.md"
         output_path = UPLOAD_DIR / output_name
         output_path.write_text(result.markdown + "\n", encoding="utf-8")

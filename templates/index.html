@@ -22,7 +22,7 @@
     .drop strong { display:block; font-size:17px; margin-bottom:6px; }
     button,.button { border:0; border-radius:9px; padding:10px 16px; background:var(--blue); color:#fff; font-weight:650; cursor:pointer; text-decoration:none; display:inline-block; }
     .drop button { margin-top:15px; }
-    .ocr { margin-top:18px; padding:16px; border:1px solid #cfe0fb; background:#f1f6ff; border-radius:12px; display:flex; align-items:center; justify-content:space-between; gap:20px; }
+    .ocr { margin-top:18px; padding:16px; border:1px solid #cfe0fb; background:#f1f6ff; border-radius:12px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:20px; }
     .ocr-title { font-weight:700; }
     .ready { color:#067647; font-size:12px; margin-left:6px; }
     .small { color:var(--muted); font-size:12px; margin-top:3px; }
@@ -62,6 +62,11 @@
           {% if ocr_capabilities.rapidocr_available %}<option value="rapidocr-cpu">RapidOCR Small · CPU</option>{% endif %}
           {% if ocr_capabilities.tesseract_available %}<option value="tesseract">Tesseract · CPU fallback</option>{% endif %}
         </select></label>
+        <label>Tesseract language<br><select id="tesseractLanguages" {% if not ocr_capabilities.tesseract_available %}disabled{% endif %}>
+          {% for option in ocr_capabilities.tesseract_language_options %}
+          <option value="{{ option.value }}" {% if option.value == ocr_capabilities.default_tesseract_languages %}selected{% endif %}>{{ option.label }}{% if option.label != option.value %} · {{ option.value }}{% endif %}</option>
+          {% endfor %}
+        </select></label>
       </div>
       <div class="meta">Maximum file size: {{ max_file_size_mb }} MB<div class="chips"><span class="chip image">PDF + OCR fallback</span><span class="chip">Word</span><span class="chip">PowerPoint</span><span class="chip">Excel</span><span class="chip">HTML / Data</span><span class="chip">Text</span><span class="chip image">Images + OCR</span></div></div>
     </div>
@@ -71,14 +76,14 @@
   </main>
   <script>
     const caps={{ ocr_capabilities|tojson }};
-    const drop=document.getElementById('drop'), fileInput=document.getElementById('file'), engine=document.getElementById('engine');
+    const drop=document.getElementById('drop'), fileInput=document.getElementById('file'), engine=document.getElementById('engine'), tesseractLanguages=document.getElementById('tesseractLanguages');
     const loading=document.getElementById('loading'), errorBox=document.getElementById('error'), result=document.getElementById('result');
     const imageExt=new Set(['jpg','jpeg','png','webp','bmp','tif','tiff']);
     const status=[];
     if(caps.unlimited_available) status.push(`Unlimited-OCR ${caps.model_cached?'cached':'downloads on first use'}`);
     if(caps.rapidocr_cuda_available) status.push('RapidOCR NVIDIA CUDA ready');
     else if(caps.rapidocr_available) status.push('RapidOCR CPU ready');
-    if(caps.tesseract_available) status.push('Tesseract ready');
+    if(caps.tesseract_available) status.push(`Tesseract ready · ${caps.tesseract_language_count} models`);
     document.getElementById('ocrStatus').textContent=status.join(' · ')||'Run the installer to add OCR.';
     fetch('/cleanup',{method:'POST'}).catch(()=>{});
     const choose=()=>fileInput.click();
@@ -97,7 +102,7 @@
         : isPdf
           ? 'Reading PDF text; scanned pages automatically fall back to OCR and may take several minutes.'
           : 'Reading document structure.';
-      const data=new FormData(); data.append('file',file); data.append('ocr_engine',engine.value);
+      const data=new FormData(); data.append('file',file); data.append('ocr_engine',engine.value); data.append('tesseract_languages',tesseractLanguages.value);
       try { const response=await fetch('/convert',{method:'POST',body:data}); const body=await response.json(); if(!response.ok) throw new Error(body.error||'Conversion failed'); show(body); }
       catch(error){ fail(error.message); } finally { loading.classList.add('hidden'); fileInput.value=''; }
     }

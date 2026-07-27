@@ -45,7 +45,11 @@ def is_supported(path: str | Path) -> bool:
     return Path(path).suffix.lower().lstrip(".") in SUPPORTED_EXTENSIONS
 
 
-def convert_path(path: str | Path, ocr_engine: str = "auto") -> ConversionOutput:
+def convert_path(
+    path: str | Path,
+    ocr_engine: str = "auto",
+    tesseract_languages: str | None = None,
+) -> ConversionOutput:
     """Convert one local file, with OCR fallback for images and scanned PDFs."""
     source = Path(path).expanduser().resolve()
     if not source.is_file():
@@ -59,7 +63,10 @@ def convert_path(path: str | Path, ocr_engine: str = "auto") -> ConversionOutput
     image_converter = None
     markitdown = MarkItDown(enable_plugins=False)
     if extension in IMAGE_EXTENSIONS:
-        image_converter = LocalOcrImageConverter(engine=ocr_engine)
+        image_converter = LocalOcrImageConverter(
+            engine=ocr_engine,
+            tesseract_languages=tesseract_languages,
+        )
         markitdown.register_converter(image_converter, priority=-1.0)
 
     ocr_engine_name = image_converter.last_engine if image_converter else None
@@ -72,10 +79,13 @@ def convert_path(path: str | Path, ocr_engine: str = "auto") -> ConversionOutput
     else:
         result = markitdown.convert(str(source))
         markdown = result.text_content.strip()
+        if image_converter is not None:
+            ocr_engine_name = image_converter.last_engine
         if not markdown and extension == "pdf":
             markdown, ocr_engine_name = ocr_scanned_pdf(
                 source,
                 ocr_engine=ocr_engine,
+                tesseract_languages=tesseract_languages,
             )
         if not markdown:
             raise RuntimeError("Conversion returned empty Markdown")

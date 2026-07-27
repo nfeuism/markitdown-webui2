@@ -1,6 +1,7 @@
 import sys
 import types
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from local_ocr import (
@@ -8,10 +9,43 @@ from local_ocr import (
     _repair_unlimited_processor,
     _unlimited_output_issue,
     clean_unlimited_output,
+    get_tesseract_languages,
+    normalize_tesseract_languages,
 )
 
 
 class LocalOcrTests(unittest.TestCase):
+    def tearDown(self):
+        get_tesseract_languages.cache_clear()
+
+    def test_lists_installed_tesseract_languages(self):
+        completed = SimpleNamespace(
+            stdout=(
+                'List of available languages in "/tmp/tessdata/" (3):\n'
+                "chi_sim\neng\nscript/HanS\n"
+            ),
+            stderr="",
+        )
+        get_tesseract_languages.cache_clear()
+        with patch("local_ocr.shutil.which", return_value="/usr/bin/tesseract"):
+            with patch("local_ocr.subprocess.run", return_value=completed):
+                self.assertEqual(
+                    get_tesseract_languages(),
+                    ("chi_sim", "eng", "script/HanS"),
+                )
+
+    def test_normalizes_tesseract_language_selection(self):
+        self.assertEqual(
+            normalize_tesseract_languages("chi_sim + eng + chi_sim"),
+            "chi_sim+eng",
+        )
+        self.assertEqual(
+            normalize_tesseract_languages("script/HanT+eng"),
+            "script/HanT+eng",
+        )
+        with self.assertRaisesRegex(ValueError, "Invalid Tesseract language"):
+            normalize_tesseract_languages("../../bad model")
+
     def test_cleans_byte_level_tokens_and_grounding_boxes(self):
         raw = (
             "Ċ<|det|>titleĠ[47,Ġ92,Ġ403,Ġ214]<|/det|>"
@@ -104,7 +138,20 @@ class LocalOcrTests(unittest.TestCase):
                             self.assertEqual(
                                 converter._convert_path("image.png"), "fallback text"
                             )
-        self.assertEqual(converter.last_engine, "Tesseract fallback")
+        self.assertEqual(
+            converter.last_engine,
+            "Tesseract fallback (chi_sim+eng)",
+        )
+
+    def test_explicit_tesseract_uses_selected_languages(self):
+        converter = LocalOcrImageConverter(
+            engine="tesseract",
+            tesseract_languages="chi_tra+eng",
+        )
+        with patch("local_ocr._run_tesseract", return_value="繁體內容") as runner:
+            self.assertEqual(converter._convert_path("image.png"), "繁體內容")
+        runner.assert_called_once_with("image.png", "chi_tra+eng")
+        self.assertEqual(converter.last_engine, "Tesseract (chi_tra+eng)")
 
     def test_auto_falls_back_from_cuda_to_rapidocr_cpu(self):
         converter = LocalOcrImageConverter(engine="auto")
