@@ -187,6 +187,20 @@ curl -fsSL https://raw.githubusercontent.com/nfeuism/markitdown-webui2/main/scri
 open http://localhost:5001
 ```
 
+安装器同时通过 Homebrew 安装完整的 Tesseract 语言与文字系统模型。WebUI
+中的“Tesseract language”可选择常用组合，例如简体中文＋英文、繁体中文＋
+英文、日语＋英文，也可选择任意已经安装的单语言或文字系统模型。扫描 PDF
+和图片使用相同的语言选择。
+
+MCP 的 `convert_file`、`ocr_image` 也接受 `tesseract_languages`，不同模型用
+`+` 连接，例如：
+
+```text
+chi_sim+eng
+chi_tra+eng
+jpn+eng
+```
+
 macOS 的详细控制命令、环境变量和开发安装方法请查看 [英文 README](README.md)。
 
 ## 存储与隐私

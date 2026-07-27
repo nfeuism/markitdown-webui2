@@ -33,6 +33,7 @@ def _pdf_ocr_engine(requested_engine: str) -> str:
 def ocr_scanned_pdf(
     path: str | Path,
     ocr_engine: str = "auto",
+    tesseract_languages: str | None = None,
 ) -> tuple[str, str | None]:
     """Render and OCR a PDF one page at a time.
 
@@ -44,7 +45,10 @@ def ocr_scanned_pdf(
     source = Path(path).expanduser().resolve()
     engine = _pdf_ocr_engine(ocr_engine)
     dpi = positive_int_env("MARKITDOWN_PDF_OCR_DPI", 200)
-    image_converter = LocalOcrImageConverter(engine=engine)
+    image_converter = LocalOcrImageConverter(
+        engine=engine,
+        tesseract_languages=tesseract_languages,
+    )
     sections: list[str] = []
 
     try:

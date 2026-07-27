@@ -55,9 +55,14 @@ def _convert(
     file_path: str,
     ocr_engine: OcrEngine,
     output_path: str | None,
+    tesseract_languages: str | None,
 ) -> dict:
     source = _checked_file(file_path)
-    result = convert_path(source, ocr_engine=ocr_engine)
+    result = convert_path(
+        source,
+        ocr_engine=ocr_engine,
+        tesseract_languages=tesseract_languages,
+    )
     payload = result.to_dict()
     if output_path:
         destination = Path(output_path).expanduser().resolve()
@@ -78,9 +83,14 @@ def convert_file(
     file_path: str,
     ocr_engine: OcrEngine = "auto",
     output_path: str | None = None,
+    tesseract_languages: str | None = None,
 ) -> dict:
-    """Convert a local document or image to Markdown."""
-    return _convert(file_path, ocr_engine, output_path)
+    """Convert a local document or image to Markdown.
+
+    ``tesseract_languages`` accepts installed models joined with ``+``, such
+    as ``chi_sim+eng`` or ``jpn+eng``.
+    """
+    return _convert(file_path, ocr_engine, output_path, tesseract_languages)
 
 
 @mcp.tool()
@@ -88,12 +98,18 @@ def ocr_image(
     file_path: str,
     ocr_engine: OcrEngine = "auto",
     output_path: str | None = None,
+    tesseract_languages: str | None = None,
 ) -> dict:
     """OCR a local image and return layout-aware Markdown."""
     source = _checked_file(file_path)
     if source.suffix.lower().lstrip(".") not in IMAGE_EXTENSIONS:
         raise ValueError("ocr_image accepts JPG, PNG, WebP, BMP, or TIFF files")
-    return _convert(str(source), ocr_engine, output_path)
+    return _convert(
+        str(source),
+        ocr_engine,
+        output_path,
+        tesseract_languages,
+    )
 
 
 if __name__ == "__main__":

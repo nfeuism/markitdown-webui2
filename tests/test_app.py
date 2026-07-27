@@ -57,6 +57,18 @@ class AppTests(unittest.TestCase):
         # Unknown extension should fall back to the legacy secure_filename path.
         self.assertEqual(sanitize_uploaded_name("notes"), "notes")
 
+    def test_rejects_invalid_tesseract_language_selection(self):
+        response = self.client.post(
+            "/convert",
+            data={
+                "file": (io.BytesIO(b"hello"), "hello.txt"),
+                "tesseract_languages": "../../bad model",
+            },
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Invalid Tesseract language", response.get_json()["error"])
+
 
 if __name__ == "__main__":
     unittest.main()

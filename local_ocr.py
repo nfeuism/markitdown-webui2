@@ -18,6 +18,7 @@ from markitdown import DocumentConverter, DocumentConverterResult, StreamInfo
 
 DEFAULT_MODEL = "sahilchachra/unlimited-ocr-4bit-mlx"
 DEFAULT_PROMPT = "<image>document parsing."
+DEFAULT_TESSERACT_LANGUAGES = "chi_sim+eng"
 OCR_ENGINES = {
     "auto",
     "unlimited",
@@ -33,6 +34,18 @@ IMAGE_MIME_TYPES = {
     "image/bmp",
     "image/tiff",
 }
+TESSERACT_LANGUAGE_PRESETS = (
+    ("chi_sim+eng", "简体中文 + English"),
+    ("chi_tra+eng", "繁體中文 + English"),
+    ("chi_sim+chi_tra+eng", "简繁中文 + English"),
+    ("jpn+eng", "日本語 + English"),
+    ("kor+eng", "한국어 + English"),
+    ("fra+eng", "Français + English"),
+    ("deu+eng", "Deutsch + English"),
+    ("spa+eng", "Español + English"),
+    ("rus+eng", "Русский + English"),
+    ("ara+eng", "العربية + English"),
+)
 
 
 def _mlx_supported() -> bool:
@@ -85,12 +98,75 @@ def _model_cache_path(model_id: str) -> Path:
     return hub_home / f"models--{model_id.replace('/', '--')}"
 
 
+@lru_cache(maxsize=1)
+def get_tesseract_languages() -> tuple[str, ...]:
+    """Return language and script models visible to the Tesseract executable."""
+    executable = shutil.which("tesseract")
+    if executable is None:
+        return ()
+    try:
+        completed = subprocess.run(
+            [executable, "--list-langs"],
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ()
+
+    lines = (completed.stdout + "\n" + completed.stderr).splitlines()
+    languages = {
+        line.strip()
+        for line in lines
+        if line.strip() and not line.startswith("List of available languages")
+    }
+    return tuple(sorted(languages))
+
+
+def normalize_tesseract_languages(languages: str | None = None) -> str:
+    """Normalize a safe ``lang+lang`` selection for Tesseract."""
+    selected = languages or os.getenv(
+        "MARKITDOWN_TESSERACT_LANG",
+        DEFAULT_TESSERACT_LANGUAGES,
+    )
+    parts = [part.strip() for part in selected.split("+")]
+    if not parts or any(
+        not part or re.fullmatch(r"[A-Za-z0-9_/-]+", part) is None
+        for part in parts
+    ):
+        raise ValueError("Invalid Tesseract language selection")
+    return "+".join(dict.fromkeys(parts))
+
+
+def _tesseract_language_options(
+    installed: tuple[str, ...],
+) -> list[dict[str, str]]:
+    available = set(installed)
+    options = [
+        {"value": value, "label": label}
+        for value, label in TESSERACT_LANGUAGE_PRESETS
+        if set(value.split("+")).issubset(available)
+    ]
+    preset_values = {option["value"] for option in options}
+    options.extend(
+        {"value": language, "label": language}
+        for language in installed
+        if language not in preset_values
+    )
+    return options
+
+
 def get_ocr_capabilities() -> dict[str, Any]:
     model_id = os.getenv("MARKITDOWN_OCR_MODEL", DEFAULT_MODEL)
     unlimited_available = _mlx_supported()
     rapidocr_available = _rapidocr_available()
     rapidocr_cuda_available = _rapidocr_cuda_available()
     tesseract_available = shutil.which("tesseract") is not None
+    tesseract_languages = get_tesseract_languages()
+    default_tesseract_languages = normalize_tesseract_languages()
     return {
         "available": unlimited_available or rapidocr_available or tesseract_available,
         "default_engine": "auto",
@@ -99,6 +175,12 @@ def get_ocr_capabilities() -> dict[str, Any]:
         "rapidocr_cuda_available": rapidocr_cuda_available,
         "rapidocr_model": "PP-OCRv6 Small (Chinese + English)",
         "tesseract_available": tesseract_available,
+        "tesseract_languages": tesseract_languages,
+        "tesseract_language_count": len(tesseract_languages),
+        "tesseract_language_options": _tesseract_language_options(
+            tesseract_languages
+        ),
+        "default_tesseract_languages": default_tesseract_languages,
         "model_id": model_id,
         "model_cached": _model_cache_path(model_id).exists(),
         "local_only": True,
@@ -257,11 +339,26 @@ def _run_unlimited_ocr(image_path: str) -> str:
     return text
 
 
-def _run_tesseract(image_path: str) -> str:
+def _run_tesseract(
+    image_path: str,
+    languages: str | None = None,
+) -> str:
     executable = shutil.which("tesseract")
     if executable is None:
         raise RuntimeError(
             "Tesseract is not installed. On macOS run: brew install tesseract"
+        )
+    selected_languages = normalize_tesseract_languages(languages)
+    installed = set(get_tesseract_languages())
+    missing = [
+        language
+        for language in selected_languages.split("+")
+        if installed and language not in installed
+    ]
+    if missing:
+        raise RuntimeError(
+            "Tesseract language data is not installed: "
+            + ", ".join(missing)
         )
     completed = subprocess.run(
         [
@@ -269,7 +366,7 @@ def _run_tesseract(image_path: str) -> str:
             image_path,
             "stdout",
             "-l",
-            os.getenv("MARKITDOWN_TESSERACT_LANG", "chi_sim+eng"),
+            selected_languages,
             "--oem",
             "1",
             "--psm",
@@ -333,10 +430,17 @@ def _stream_extension(stream_info: StreamInfo) -> str:
 class LocalOcrImageConverter(DocumentConverter):
     """MarkItDown converter backed by Unlimited-OCR, RapidOCR, and Tesseract."""
 
-    def __init__(self, engine: str = "auto") -> None:
+    def __init__(
+        self,
+        engine: str = "auto",
+        tesseract_languages: str | None = None,
+    ) -> None:
         if engine not in OCR_ENGINES:
             raise ValueError(f"Unsupported OCR engine: {engine}")
         self.engine = engine
+        self.tesseract_languages = normalize_tesseract_languages(
+            tesseract_languages
+        )
         self.last_engine: str | None = None
 
     def accepts(
@@ -355,8 +459,8 @@ class LocalOcrImageConverter(DocumentConverter):
             self.last_engine = "Unlimited-OCR (MLX Int4)"
             return _run_unlimited_ocr(image_path)
         if self.engine == "tesseract":
-            self.last_engine = "Tesseract (chi_sim+eng)"
-            return _run_tesseract(image_path)
+            self.last_engine = f"Tesseract ({self.tesseract_languages})"
+            return _run_tesseract(image_path, self.tesseract_languages)
 
         if self.engine == "rapidocr-gpu":
             self.last_engine = "RapidOCR PP-OCRv6 Small (NVIDIA CUDA)"
@@ -386,7 +490,15 @@ class LocalOcrImageConverter(DocumentConverter):
                 )
             )
         if shutil.which("tesseract") is not None:
-            candidates.append(("Tesseract fallback", lambda: _run_tesseract(image_path)))
+            candidates.append(
+                (
+                    f"Tesseract fallback ({self.tesseract_languages})",
+                    lambda: _run_tesseract(
+                        image_path,
+                        self.tesseract_languages,
+                    ),
+                )
+            )
 
         for label, runner in candidates:
             try:
@@ -440,4 +552,6 @@ __all__ = [
     "OCR_ENGINES",
     "clean_unlimited_output",
     "get_ocr_capabilities",
+    "get_tesseract_languages",
+    "normalize_tesseract_languages",
 ]

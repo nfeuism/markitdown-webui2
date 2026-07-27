@@ -23,6 +23,7 @@ MARKITDOWN_OCR_MODEL="${MARKITDOWN_OCR_MODEL:-sahilchachra/unlimited-ocr-4bit-ml
 MARKITDOWN_OCR_MAX_TOKENS="${MARKITDOWN_OCR_MAX_TOKENS:-4096}"
 MARKITDOWN_PDF_OCR_ENGINE="${MARKITDOWN_PDF_OCR_ENGINE:-tesseract}"
 MARKITDOWN_PDF_OCR_DPI="${MARKITDOWN_PDF_OCR_DPI:-200}"
+MARKITDOWN_TESSERACT_LANG="${MARKITDOWN_TESSERACT_LANG:-chi_sim+eng}"
 MARKITDOWN_TESSERACT_TIMEOUT="${MARKITDOWN_TESSERACT_TIMEOUT:-120}"
 HF_HOME="${HF_HOME:-$HOME/.cache/huggingface}"
 PY="$RUNTIME_DIR/.venv/bin/python"
@@ -40,9 +41,17 @@ if command -v brew >/dev/null 2>&1; then
         echo "==> Installing Tesseract fallback ..."
         brew install tesseract
     fi
-    if ! tesseract --list-langs 2>/dev/null | grep -qx 'chi_sim'; then
-        echo "==> Installing additional Tesseract languages ..."
-        brew install tesseract-lang
+    if ! brew list --versions tesseract-lang >/dev/null 2>&1; then
+        echo "==> Installing all Tesseract language and script models ..."
+        if ! brew install tesseract-lang; then
+            # A manually downloaded language file can block Homebrew's link
+            # step even though the complete package was installed successfully.
+            brew list --versions tesseract-lang >/dev/null 2>&1
+            brew link --overwrite tesseract-lang
+        fi
+    elif ! tesseract --list-langs 2>/dev/null | grep -qx 'chi_tra'; then
+        echo "==> Linking all installed Tesseract language models ..."
+        brew link --overwrite tesseract-lang
     fi
 else
     HOMEBREW_PREFIX="/opt/homebrew"
@@ -101,6 +110,7 @@ cat > "$PLIST" <<PLIST_EOF
 <key>MARKITDOWN_OCR_MAX_TOKENS</key><string>${MARKITDOWN_OCR_MAX_TOKENS}</string>
 <key>MARKITDOWN_PDF_OCR_ENGINE</key><string>${MARKITDOWN_PDF_OCR_ENGINE}</string>
 <key>MARKITDOWN_PDF_OCR_DPI</key><string>${MARKITDOWN_PDF_OCR_DPI}</string>
+<key>MARKITDOWN_TESSERACT_LANG</key><string>${MARKITDOWN_TESSERACT_LANG}</string>
 <key>MARKITDOWN_TESSERACT_TIMEOUT</key><string>${MARKITDOWN_TESSERACT_TIMEOUT}</string>
 <key>HF_HOME</key><string>${HF_HOME}</string>
 </dict>
@@ -132,6 +142,7 @@ if [ "$INSTALL_MCP" = "1" ]; then
     MARKITDOWN_OCR_MAX_TOKENS="$MARKITDOWN_OCR_MAX_TOKENS" \
     MARKITDOWN_PDF_OCR_ENGINE="$MARKITDOWN_PDF_OCR_ENGINE" \
     MARKITDOWN_PDF_OCR_DPI="$MARKITDOWN_PDF_OCR_DPI" \
+    MARKITDOWN_TESSERACT_LANG="$MARKITDOWN_TESSERACT_LANG" \
     MARKITDOWN_TESSERACT_TIMEOUT="$MARKITDOWN_TESSERACT_TIMEOUT" \
     MAX_FILE_SIZE_MB="$MAX_FILE_SIZE_MB" \
         "$RUNTIME_DIR/install-mcp.sh"

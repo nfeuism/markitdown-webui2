@@ -21,9 +21,20 @@ class PdfOcrTests(unittest.TestCase):
             converter = MagicMock()
             converter.convert_path.side_effect = ["第一页正文", "第二页正文"]
             converter.last_engine = "Tesseract (chi_sim+eng)"
-            with patch("pdf_ocr.LocalOcrImageConverter", return_value=converter):
-                markdown, engine = ocr_scanned_pdf(source, ocr_engine="tesseract")
+            with patch(
+                "pdf_ocr.LocalOcrImageConverter",
+                return_value=converter,
+            ) as converter_class:
+                markdown, engine = ocr_scanned_pdf(
+                    source,
+                    ocr_engine="tesseract",
+                    tesseract_languages="chi_tra+eng",
+                )
 
+            converter_class.assert_called_once_with(
+                engine="tesseract",
+                tesseract_languages="chi_tra+eng",
+            )
             self.assertIn("## 第 1 页\n\n第一页正文", markdown)
             self.assertIn("## 第 2 页\n\n第二页正文", markdown)
             self.assertEqual(engine, "Tesseract (chi_sim+eng)")

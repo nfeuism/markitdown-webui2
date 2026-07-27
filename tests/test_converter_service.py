@@ -21,6 +21,41 @@ class ConverterServiceTests(unittest.TestCase):
         self.assertTrue(is_supported("report.pdf"))
         self.assertFalse(is_supported("archive.exe"))
 
+    @patch("converter_service.LocalOcrImageConverter")
+    @patch("converter_service.MarkItDown")
+    def test_image_uses_selected_tesseract_languages(
+        self,
+        markitdown_class,
+        converter_class,
+    ):
+        converter = MagicMock()
+        converter.last_engine = None
+        converter_class.return_value = converter
+        markitdown = MagicMock()
+        markitdown_class.return_value = markitdown
+
+        def convert_image(_path):
+            converter.last_engine = "Tesseract (jpn+eng)"
+            return SimpleNamespace(text_content="画像の本文")
+
+        markitdown.convert.side_effect = convert_image
+
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "scan.png"
+            source.write_bytes(b"image fixture")
+            result = convert_path(
+                source,
+                ocr_engine="tesseract",
+                tesseract_languages="jpn+eng",
+            )
+
+        converter_class.assert_called_once_with(
+            engine="tesseract",
+            tesseract_languages="jpn+eng",
+        )
+        self.assertEqual(result.markdown, "画像の本文")
+        self.assertEqual(result.ocr_engine, "Tesseract (jpn+eng)")
+
     @patch("converter_service.ocr_scanned_pdf")
     @patch("converter_service.MarkItDown")
     def test_empty_pdf_falls_back_to_ocr(self, markitdown_class, pdf_ocr):
@@ -37,7 +72,11 @@ class ConverterServiceTests(unittest.TestCase):
             source.write_bytes(b"%PDF test fixture")
             result = convert_path(source)
 
-        pdf_ocr.assert_called_once_with(source.resolve(), ocr_engine="auto")
+        pdf_ocr.assert_called_once_with(
+            source.resolve(),
+            ocr_engine="auto",
+            tesseract_languages=None,
+        )
         self.assertIn("扫描件正文", result.markdown)
         self.assertEqual(result.ocr_engine, "Tesseract (chi_sim+eng)")
 

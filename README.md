@@ -10,7 +10,7 @@ for **Claude Code, Codex, and Hermes Agent**.
 - Automatic page-by-page OCR when a scanned PDF has no text layer
 - Unlimited-OCR MLX Int4 for layout-aware OCR on Apple Silicon
 - RapidOCR PP-OCRv6 Small with NVIDIA CUDA and automatic CPU fallback on Windows
-- Tesseract fallback for fast Chinese and English OCR
+- Tesseract fallback with all official language and script models on macOS
 - A local stdio MCP server with no API key and no cloud upload
 
 ## One-command install (macOS)
@@ -31,7 +31,7 @@ The installer automatically:
 2. installs the WebUI, MarkItDown, and MCP server dependencies;
 3. installs the Apple Silicon MLX OCR runtime;
 4. downloads and caches the approximately 2.35 GB local OCR model;
-5. installs Tesseract language data when Homebrew is available;
+5. installs all Homebrew Tesseract language and script models;
 6. starts a private macOS LaunchAgent that survives login and crashes;
 7. registers the MCP server in every supported agent CLI found on the Mac.
 
@@ -64,8 +64,8 @@ management commands, MCP setup, and troubleshooting.
 
 1. Drag in a document, screenshot, scanned image, or scanned PDF.
 2. Keep **OCR engine → Auto** unless you need to force an engine.
-3. Review the Markdown preview.
-4. Select **Download Markdown**.
+3. Choose a **Tesseract language** preset or any installed model when needed.
+4. Review the Markdown preview and select **Download Markdown**.
 
 On Apple Silicon, **Auto** uses Unlimited-OCR first. On Windows, it tries
 RapidOCR NVIDIA CUDA, then RapidOCR CPU. Tesseract remains the final fallback
@@ -74,9 +74,11 @@ when installed.
 For PDFs, MarkItDown text extraction runs first. If the result is empty, the
 service renders and OCRs one page at a time, deleting each temporary image
 immediately. Automatic scanned-PDF fallback defaults to Tesseract because a PDF
-may contain hundreds of pages. Supported images are JPG, PNG, WebP, BMP, and
-TIFF. Other supported inputs include PDF, Word, PowerPoint, Excel, HTML, CSV,
-JSON, XML, TXT, and Markdown.
+may contain hundreds of pages. The macOS installer provides more than 160
+Tesseract language and script models; the WebUI exposes common multilingual
+presets plus every installed model. Supported images are JPG, PNG, WebP, BMP,
+and TIFF. Other supported inputs include PDF, Word, PowerPoint, Excel, HTML,
+CSV, JSON, XML, TXT, and Markdown.
 
 ## Agent MCP integration
 
@@ -159,6 +161,9 @@ MARKITDOWN_OCR_MODEL=owner/model ./install.sh
 
 # Tune automatic scanned-PDF OCR
 MARKITDOWN_PDF_OCR_ENGINE=tesseract MARKITDOWN_PDF_OCR_DPI=200 ./install.sh
+
+# Change the default Tesseract language combination
+MARKITDOWN_TESSERACT_LANG=chi_tra+eng ./install.sh
 ```
 
 Unlimited-OCR through MLX requires an Apple Silicon Mac. Other Macs can use
@@ -201,12 +206,15 @@ downloads model files from Hugging Face.
 |---|---:|---|
 | `MARKITDOWN_PDF_OCR_ENGINE` | `tesseract` | Engine used when Auto encounters a textless PDF. |
 | `MARKITDOWN_PDF_OCR_DPI` | `200` | Resolution used to render each PDF page. |
+| `MARKITDOWN_TESSERACT_LANG` | `chi_sim+eng` | Default installed Tesseract models, joined with `+`. |
 | `MARKITDOWN_TESSERACT_TIMEOUT` | `120` | Maximum Tesseract runtime per page, in seconds. |
 
 Selecting **Unlimited** or **Tesseract** explicitly in the WebUI also applies
-that engine to scanned-PDF fallback. OCR can take several minutes for long
-documents and may be inaccurate for handwriting, stamps, complex tables, or
-low-resolution scans.
+that engine to scanned-PDF fallback. The MCP `convert_file` and `ocr_image`
+tools accept the same selection through `tesseract_languages`, for example
+`chi_sim+eng`, `chi_tra+eng`, or `jpn+eng`. OCR can take several minutes for
+long documents and may be inaccurate for handwriting, stamps, complex tables,
+or low-resolution scans.
 
 ## Acknowledgements
 
