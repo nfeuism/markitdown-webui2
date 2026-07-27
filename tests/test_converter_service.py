@@ -8,6 +8,26 @@ from converter_service import convert_path, is_supported
 
 
 class ConverterServiceTests(unittest.TestCase):
+    @patch("converter_service.convert_with_mineru")
+    def test_mineru_engine_routes_directly_to_cloud(self, mineru):
+        mineru.return_value = ("# cloud result", "MinerU Cloud (vlm)")
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "scan.png"
+            source.write_bytes(b"image fixture")
+            result = convert_path(
+                source,
+                ocr_engine="mineru",
+                mineru_api_token="temporary-token",
+            )
+        mineru.assert_called_once_with(
+            source.resolve(),
+            progress_callback=None,
+            cancel_event=None,
+            api_token="temporary-token",
+        )
+        self.assertEqual(result.markdown, "# cloud result")
+        self.assertEqual(result.ocr_engine, "MinerU Cloud (vlm)")
+
     def test_converts_plain_text(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "notes.txt"

@@ -2,7 +2,9 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-MarkItDown WebUI 2 是一个完全在本机运行的“文件转 Markdown”工具，提供浏览器界面、图片 OCR，以及 Claude Code、Codex、Hermes Agent 的 MCP 接入。无需 API Key，上传的文件不会发送到云端。
+MarkItDown WebUI 2 是一个本机优先的“文件转 Markdown”工具，提供浏览器界面、图片 OCR，以及 Claude Code、Codex、Hermes Agent 的 MCP 接入。`Auto`、RapidOCR、Tesseract 均在本机处理；只有用户明确选择 MinerU Cloud 并确认上传时，文件才会发送到 MinerU。
+
+网页默认显示简体中文，右上角可随时切换 English；OCR 状态、逐页进度、取消按钮和下载区会同步切换语言。
 
 ## 支持的平台与 OCR
 
@@ -10,9 +12,10 @@ MarkItDown WebUI 2 是一个完全在本机运行的“文件转 Markdown”工�
 |---|---|---|---|
 | Windows + NVIDIA | RapidOCR PP-OCRv6 Small + ONNX Runtime CUDA | 同一小模型切换 CPU；可选 Tesseract | 中文/英文截图、扫描件，优先速度 |
 | Windows 纯 CPU | RapidOCR PP-OCRv6 Small + ONNX Runtime CPU | 可选 Tesseract | 无独显、CUDA 不可用或显存不足 |
-| Apple 芯片 Mac | Unlimited-OCR MLX Int4 | Tesseract | 版面结构较复杂的图片 |
+| Apple 芯片 Mac | RapidOCR PP-OCRv6 Small + ONNX Runtime CPU | Tesseract | 中文/英文截图、扫描件和长 PDF |
+| 可选云端 | MinerU VLM API | 无 | 复杂版面、表格、公式，单文件不超过 200 MB／200 页 |
 
-Windows 的 RapidOCR 安装包已包含中文/英文的小型检测、方向和识别模型，不需要单独下载几 GB 的视觉语言模型。NVIDIA 路径和 CPU 路径使用同一套 PP-OCRv6 Small 模型，只有计算后端不同。
+RapidOCR 已同时接入 macOS 和 Windows，使用中文/英文 PP-OCRv6 Small 检测、方向和识别模型。Unlimited-OCR 因长文档可能出现重复生成，仅保留为手动选择的实验选项，不再进入 `Auto`。
 
 ## Windows 一键安装
 
@@ -60,11 +63,31 @@ Windows 上的 `Auto` 顺序是：
 RapidOCR NVIDIA CUDA → RapidOCR CPU → Tesseract（若另外安装）
 ```
 
+Apple 芯片 Mac 上的 `Auto` 顺序是：
+
+```text
+RapidOCR CPU → Tesseract
+```
+
 如果 CUDA 初始化失败、驱动不兼容、显存不足或 GPU 推理报错，本次请求会自动改用 CPU。也可在 WebUI 中手动选择：
 
 - `RapidOCR Small · NVIDIA CUDA`：强制使用 NVIDIA；
 - `RapidOCR Small · CPU`：强制使用 CPU，最稳定；
 - `Tesseract · CPU fallback`：仅在系统已安装 Tesseract 时出现。
+- `MinerU Cloud · VLM`：需填写自己的 Token 并确认云端上传；
+- `Unlimited-OCR · experimental`：仅供实验，不进入自动回退链。
+
+MinerU Token 可直接填在网页密码输入框中，仅用于本次任务，任务提交后输入框会清空。也可以保存到本机凭据文件：
+
+Token 申请／管理入口：[MinerU API 管理](https://mineru.net/apiManage/token)。
+
+```bash
+mkdir -p "$HOME/Library/Application Support/MarkItDownWebUI2"
+printf '%s\n' '你的 MinerU Token' > "$HOME/Library/Application Support/MarkItDownWebUI2/mineru-token"
+chmod 600 "$HOME/Library/Application Support/MarkItDownWebUI2/mineru-token"
+```
+
+凭据文件位于仓库外，不会提交到 GitHub。
 
 支持的图片包括 JPG、PNG、WebP、BMP 和 TIFF。其他输入包括 PDF、Word、PowerPoint、Excel、HTML、CSV、JSON、XML、TXT 和 Markdown。
 
@@ -185,7 +208,7 @@ Get-Content "$Runtime\logs\webui.err.log" -Tail 100
 
 ## macOS 一键安装
 
-Apple 芯片 Mac 使用 Unlimited-OCR MLX Int4：
+Apple 芯片 Mac 默认使用 RapidOCR PP-OCRv6，Tesseract 作为多语言备用；Unlimited-OCR 只保留为实验选项：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/nfeuism/markitdown-webui2/main/scripts/bootstrap.sh | bash
@@ -217,7 +240,7 @@ Windows 默认目录：
 - 日志：`%LOCALAPPDATA%\MarkItDownWebUI2\runtime\logs`
 - 临时上传：`%LOCALAPPDATA%\MarkItDownWebUI2\runtime\uploads`
 
-文件转换和 OCR 都在本机完成，不需要 API Key，也不会把待处理文件上传到外部服务。安装时需要联网下载代码和 Python 依赖。
+默认文件转换和 OCR 都在本机完成。只有用户主动选择 MinerU、填写或配置自己的 Token，并勾选云端上传确认后，待处理文件才会发送给 MinerU。网页输入的 Token 不写入仓库；本机凭据文件权限应保持为 `600`。
 
 ## 致谢与许可
 

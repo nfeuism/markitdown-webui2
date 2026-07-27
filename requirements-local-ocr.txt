@@ -1,2 +1,4 @@
-# Installed by install.sh only on Apple Silicon Macs.
+# Installed by install.sh on Apple Silicon Macs.
+rapidocr>=3.9,<4
+onnxruntime>=1.23,<2
 mlx-vlm==0.6.6; sys_platform == "darwin" and platform_machine == "arm64"

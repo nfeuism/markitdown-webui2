@@ -33,6 +33,7 @@ from local_ocr import (
     get_ocr_capabilities,
     normalize_tesseract_languages,
 )
+from mineru_cloud import get_mineru_token
 from pdf_ocr import ConversionCancelled
 
 
@@ -62,6 +63,7 @@ class ConversionJob:
     output_name: str
     ocr_engine: str
     tesseract_languages: str
+    mineru_api_token: str | None = field(default=None, repr=False)
     status: str = "queued"
     phase: str = "Waiting to start"
     current_page: int = 0
@@ -130,14 +132,22 @@ def run_conversion_job(job: ConversionJob) -> None:
         update_job(
             job,
             status="running",
-            phase="Reading document",
+            phase=(
+                "Uploading securely to MinerU"
+                if job.ocr_engine == "mineru"
+                else "Reading document"
+            ),
             started_at=time.time(),
         )
 
         def report_progress(current_page: int, total_pages: int) -> None:
             update_job(
                 job,
-                phase="Recognizing scanned pages",
+                phase=(
+                    "MinerU cloud is parsing pages"
+                    if job.ocr_engine == "mineru"
+                    else "Recognizing scanned pages"
+                ),
                 current_page=current_page,
                 total_pages=total_pages,
             )
@@ -148,6 +158,7 @@ def run_conversion_job(job: ConversionJob) -> None:
             tesseract_languages=job.tesseract_languages,
             progress_callback=report_progress,
             cancel_event=job.cancel_event,
+            mineru_api_token=job.mineru_api_token,
         )
         if job.cancel_event.is_set():
             raise ConversionCancelled("Conversion cancelled")
@@ -185,6 +196,7 @@ def run_conversion_job(job: ConversionJob) -> None:
             finished_at=time.time(),
         )
     finally:
+        job.mineru_api_token = None
         if lock_acquired:
             conversion_lock.release()
         job.input_path.unlink(missing_ok=True)
@@ -255,6 +267,14 @@ def create_conversion_job():
     engine = request.form.get("ocr_engine", "auto").lower()
     if engine not in OCR_ENGINES:
         return jsonify({"error": "Unknown OCR engine."}), 400
+    if engine == "mineru":
+        mineru_api_token = request.form.get("mineru_api_token", "").strip()
+        if not mineru_api_token and get_mineru_token() is None:
+            return jsonify({"error": "MinerU API token is not configured."}), 503
+        if request.form.get("cloud_consent") != "yes":
+            return jsonify(
+                {"error": "Confirm that this file may be uploaded to MinerU."}
+            ), 400
     try:
         tesseract_languages = normalize_tesseract_languages(
             request.form.get("tesseract_languages")
@@ -279,6 +299,9 @@ def create_conversion_job():
             output_name=f"{job_id}_{Path(safe_name).stem}_converted.md",
             ocr_engine=engine,
             tesseract_languages=tesseract_languages,
+            mineru_api_token=(
+                request.form.get("mineru_api_token", "").strip() or None
+            ),
         )
         with jobs_lock:
             conversion_jobs[job_id] = job
@@ -332,6 +355,14 @@ def convert_file():
         engine = request.form.get("ocr_engine", "auto").lower()
         if engine not in OCR_ENGINES:
             return jsonify({"error": "Unknown OCR engine."}), 400
+        if engine == "mineru":
+            mineru_api_token = request.form.get("mineru_api_token", "").strip()
+            if not mineru_api_token and get_mineru_token() is None:
+                return jsonify({"error": "MinerU API token is not configured."}), 503
+            if request.form.get("cloud_consent") != "yes":
+                return jsonify(
+                    {"error": "Confirm that this file may be uploaded to MinerU."}
+                ), 400
         try:
             tesseract_languages = normalize_tesseract_languages(
                 request.form.get("tesseract_languages")
@@ -349,6 +380,9 @@ def convert_file():
             input_path,
             ocr_engine=engine,
             tesseract_languages=tesseract_languages,
+            mineru_api_token=(
+                request.form.get("mineru_api_token", "").strip() or None
+            ),
         )
         output_name = f"{uuid.uuid4()}_{Path(safe_name).stem}_converted.md"
         output_path = UPLOAD_DIR / output_name

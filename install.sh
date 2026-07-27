@@ -17,7 +17,7 @@ PORT="${PORT:-5001}"
 MAX_FILE_SIZE_MB="${MAX_FILE_SIZE_MB:-500}"
 CLEANUP_AGE_HOURS="${CLEANUP_AGE_HOURS:-1}"
 INSTALL_LOCAL_OCR="${INSTALL_LOCAL_OCR:-1}"
-DOWNLOAD_OCR_MODEL="${DOWNLOAD_OCR_MODEL:-1}"
+DOWNLOAD_OCR_MODEL="${DOWNLOAD_OCR_MODEL:-0}"
 INSTALL_MCP="${INSTALL_MCP:-1}"
 MARKITDOWN_OCR_MODEL="${MARKITDOWN_OCR_MODEL:-sahilchachra/unlimited-ocr-4bit-mlx}"
 MARKITDOWN_OCR_MAX_TOKENS="${MARKITDOWN_OCR_MAX_TOKENS:-4096}"
@@ -25,6 +25,7 @@ MARKITDOWN_PDF_OCR_ENGINE="${MARKITDOWN_PDF_OCR_ENGINE:-tesseract}"
 MARKITDOWN_PDF_OCR_DPI="${MARKITDOWN_PDF_OCR_DPI:-200}"
 MARKITDOWN_TESSERACT_LANG="${MARKITDOWN_TESSERACT_LANG:-chi_sim+eng}"
 MARKITDOWN_TESSERACT_TIMEOUT="${MARKITDOWN_TESSERACT_TIMEOUT:-120}"
+MINERU_API_TOKEN_FILE="${MINERU_API_TOKEN_FILE:-$HOME/Library/Application Support/MarkItDownWebUI2/mineru-token}"
 HF_HOME="${HF_HOME:-$HOME/.cache/huggingface}"
 PY="$RUNTIME_DIR/.venv/bin/python"
 
@@ -82,7 +83,7 @@ echo "==> Installing WebUI and MCP dependencies ..."
 uv pip install --python "$PY" -q -r "$RUNTIME_DIR/requirements.txt"
 
 if [ "$INSTALL_LOCAL_OCR" = "1" ] && [ "$(uname -m)" = "arm64" ]; then
-    echo "==> Installing Apple Silicon OCR runtime ..."
+    echo "==> Installing RapidOCR PP-OCRv6 and optional Apple MLX runtime ..."
     uv pip install --python "$PY" -q -r "$RUNTIME_DIR/requirements-local-ocr.txt"
     if [ "$DOWNLOAD_OCR_MODEL" = "1" ]; then
         echo "==> Caching Unlimited-OCR MLX Int4 model (about 2.35 GB) ..."
@@ -112,6 +113,7 @@ cat > "$PLIST" <<PLIST_EOF
 <key>MARKITDOWN_PDF_OCR_DPI</key><string>${MARKITDOWN_PDF_OCR_DPI}</string>
 <key>MARKITDOWN_TESSERACT_LANG</key><string>${MARKITDOWN_TESSERACT_LANG}</string>
 <key>MARKITDOWN_TESSERACT_TIMEOUT</key><string>${MARKITDOWN_TESSERACT_TIMEOUT}</string>
+<key>MINERU_API_TOKEN_FILE</key><string>${MINERU_API_TOKEN_FILE}</string>
 <key>HF_HOME</key><string>${HF_HOME}</string>
 </dict>
 <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
@@ -144,6 +146,7 @@ if [ "$INSTALL_MCP" = "1" ]; then
     MARKITDOWN_PDF_OCR_DPI="$MARKITDOWN_PDF_OCR_DPI" \
     MARKITDOWN_TESSERACT_LANG="$MARKITDOWN_TESSERACT_LANG" \
     MARKITDOWN_TESSERACT_TIMEOUT="$MARKITDOWN_TESSERACT_TIMEOUT" \
+    MINERU_API_TOKEN_FILE="$MINERU_API_TOKEN_FILE" \
     MAX_FILE_SIZE_MB="$MAX_FILE_SIZE_MB" \
         "$RUNTIME_DIR/install-mcp.sh"
 fi

@@ -11,6 +11,7 @@ from threading import Event
 from markitdown import MarkItDown
 
 from local_ocr import IMAGE_EXTENSIONS, LocalOcrImageConverter, OCR_ENGINES
+from mineru_cloud import convert_with_mineru
 from pdf_ocr import ConversionCancelled, ocr_scanned_pdf
 
 DOCUMENT_EXTENSIONS = {
@@ -53,6 +54,7 @@ def convert_path(
     tesseract_languages: str | None = None,
     progress_callback: Callable[[int, int], None] | None = None,
     cancel_event: Event | None = None,
+    mineru_api_token: str | None = None,
 ) -> ConversionOutput:
     """Convert one local file, with OCR fallback for images and scanned PDFs."""
     source = Path(path).expanduser().resolve()
@@ -66,6 +68,23 @@ def convert_path(
         raise ConversionCancelled("Conversion cancelled")
 
     extension = source.suffix.lower().lstrip(".")
+    if ocr_engine == "mineru":
+        markdown, ocr_engine_name = convert_with_mineru(
+            source,
+            progress_callback=progress_callback,
+            cancel_event=cancel_event,
+            api_token=mineru_api_token,
+        )
+        mime_type = (
+            mimetypes.guess_type(source.name)[0] or "application/octet-stream"
+        )
+        return ConversionOutput(
+            markdown=markdown,
+            source_path=str(source),
+            mime_type=mime_type,
+            ocr_engine=ocr_engine_name,
+        )
+
     image_converter = None
     markitdown = MarkItDown(enable_plugins=False)
     if extension in IMAGE_EXTENSIONS:

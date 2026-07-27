@@ -26,7 +26,7 @@ from converter_service import convert_path
 from local_ocr import IMAGE_EXTENSIONS, get_ocr_capabilities
 
 OcrEngine = Literal[
-    "auto", "unlimited", "rapidocr-gpu", "rapidocr-cpu", "tesseract"
+    "auto", "mineru", "unlimited", "rapidocr-gpu", "rapidocr-cpu", "tesseract"
 ]
 
 MAX_FILE_SIZE_MB = int(os.getenv("MAX_FILE_SIZE_MB", "500"))
@@ -37,7 +37,8 @@ mcp = FastMCP(
     instructions=(
         "Convert local documents and images to Markdown. Use ocr_image for "
         "screenshots or scans and convert_file for other supported files. "
-        "All OCR runs locally; no API key or cloud upload is required."
+        "Auto, RapidOCR, Tesseract, and experimental Unlimited-OCR run locally. "
+        "MinerU is optional and uploads the selected file to its cloud API."
     ),
 )
 
@@ -74,7 +75,7 @@ def _convert(
 
 @mcp.tool()
 def ocr_status() -> dict:
-    """Report installed local OCR engines and model-cache status."""
+    """Report local OCR engines and optional MinerU configuration status."""
     return get_ocr_capabilities()
 
 

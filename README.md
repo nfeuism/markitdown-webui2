@@ -6,12 +6,13 @@ Local document-to-Markdown WebUI with image OCR and automatic MCP integration
 for **Claude Code, Codex, and Hermes Agent**.
 
 - Private local WebUI at `http://localhost:5001`
+- Simplified Chinese by default, with a one-click English switch
 - Microsoft MarkItDown for PDF, Office, HTML, data, and text files
 - Automatic page-by-page OCR when a scanned PDF has no text layer
-- Unlimited-OCR MLX Int4 for layout-aware OCR on Apple Silicon
-- RapidOCR PP-OCRv6 Small with NVIDIA CUDA and automatic CPU fallback on Windows
+- RapidOCR PP-OCRv6 Small on macOS and Windows, with optional NVIDIA CUDA
 - Tesseract fallback with all official language and script models on macOS
-- A local stdio MCP server with no API key and no cloud upload
+- Optional MinerU VLM cloud parsing with explicit upload consent
+- Unlimited-OCR retained as an explicit experimental option
 
 ## One-command install (macOS)
 
@@ -29,8 +30,8 @@ The installer automatically:
 
 1. installs `uv` when needed and creates an isolated Python 3.12 runtime;
 2. installs the WebUI, MarkItDown, and MCP server dependencies;
-3. installs the Apple Silicon MLX OCR runtime;
-4. downloads and caches the approximately 2.35 GB local OCR model;
+3. installs RapidOCR PP-OCRv6 Small and the optional Apple Silicon MLX runtime;
+4. leaves the approximately 2.35 GB experimental Unlimited model uncached unless requested;
 5. installs all Homebrew Tesseract language and script models;
 6. starts a private macOS LaunchAgent that survives login and crashes;
 7. registers the MCP server in every supported agent CLI found on the Mac.
@@ -73,9 +74,17 @@ page and total page count, while the WebUI continuously displays elapsed time.
 images. A non-OCR MarkItDown stage cannot be interrupted mid-parser, so a
 cancel request completes as soon as that current stage returns.
 
-On Apple Silicon, **Auto** uses Unlimited-OCR first. On Windows, it tries
-RapidOCR NVIDIA CUDA, then RapidOCR CPU. Tesseract remains the final fallback
-when installed.
+**Auto** prefers RapidOCR PP-OCRv6 (CUDA where available, then CPU) and uses
+Tesseract as the final fallback. Unlimited-OCR is excluded from Auto because
+long-document generation can collapse into repeated text.
+
+**MinerU Cloud** is an opt-in engine for complex layouts, tables, and formulas.
+It accepts up to 200 MB and 200 PDF pages. The WebUI requires an explicit upload
+confirmation. Users can paste their own token into the password field for one
+task, or store it outside the repository at
+`~/Library/Application Support/MarkItDownWebUI2/mineru-token` with mode `600`.
+Tokens can be created and managed at
+[MinerU API Management](https://mineru.net/apiManage/token).
 
 For PDFs, MarkItDown text extraction runs first. If the result is empty, the
 service renders and OCRs one page at a time, deleting each temporary image
@@ -109,7 +118,7 @@ The MCP server exposes:
 |---|---|
 | `ocr_status` | Show available OCR engines and model-cache state. |
 | `convert_file` | Convert any supported local document or image. |
-| `ocr_image` | OCR an image with Auto, Unlimited-OCR, RapidOCR GPU/CPU, or Tesseract. |
+| `ocr_image` | OCR an image with Auto, RapidOCR GPU/CPU, Tesseract, experimental Unlimited-OCR, or MinerU. |
 
 Re-register installed clients at any time:
 
@@ -202,9 +211,10 @@ bash -n install.sh install-mcp.sh scripts/bootstrap.sh
 - Service log: `~/Library/Application Support/MarkItDownWebUI2/runtime/logs/webui.log`
 - Temporary uploads: automatically eligible for cleanup after one hour
 
-OCR and conversion happen locally. The application does not require an API key
-and does not upload input files to an external service. The first model install
-downloads model files from Hugging Face.
+OCR and conversion are local by default. A file is uploaded externally only
+when the user explicitly selects MinerU Cloud and confirms the upload. Tokens
+entered in the WebUI are not committed or logged and are cleared from the job
+after use. The optional local token file lives outside the repository.
 
 ## Scanned PDF OCR settings
 
@@ -221,6 +231,15 @@ tools accept the same selection through `tesseract_languages`, for example
 `chi_sim+eng`, `chi_tra+eng`, or `jpn+eng`. OCR can take several minutes for
 long documents and may be inaccurate for handwriting, stamps, complex tables,
 or low-resolution scans.
+
+## MinerU cloud settings
+
+| Variable | Default | Purpose |
+|---|---:|---|
+| `MINERU_API_TOKEN_FILE` | `~/Library/Application Support/MarkItDownWebUI2/mineru-token` | Optional token file outside the repository. |
+| `MINERU_MODEL_VERSION` | `vlm` | MinerU model; HTML automatically uses `MinerU-HTML`. |
+| `MINERU_LANGUAGE` | `ch` | MinerU document language. |
+| `MINERU_POLL_TIMEOUT` | `3600` | Maximum cloud parsing wait in seconds. |
 
 ## Acknowledgements
 
