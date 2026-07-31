@@ -466,60 +466,17 @@ class LocalOcrImageConverter(DocumentConverter):
         )
 
     def _convert_path(self, image_path: str) -> str:
-        if self.engine == "unlimited":
-            self.last_engine = "Unlimited-OCR (MLX Int4)"
-            return _run_unlimited_ocr(image_path)
-        if self.engine == "tesseract":
-            self.last_engine = f"Tesseract ({self.tesseract_languages})"
-            return _run_tesseract(image_path, self.tesseract_languages)
+        from engines.ocr import AutoOcrAdapter
+        from engines.registry import create_ocr_adapter
 
-        if self.engine == "rapidocr-gpu":
-            self.last_engine = "RapidOCR PP-OCRv6 Small (NVIDIA CUDA)"
-            return _run_rapidocr(image_path, use_cuda=True)
-        if self.engine == "rapidocr-cpu":
-            self.last_engine = "RapidOCR PP-OCRv6 Small (CPU)"
-            return _run_rapidocr(image_path, use_cuda=False)
-
-        errors: list[str] = []
-        candidates = []
-        if _rapidocr_cuda_available():
-            candidates.append(
-                (
-                    "RapidOCR PP-OCRv6 Small (NVIDIA CUDA)",
-                    lambda: _run_rapidocr(image_path, use_cuda=True),
-                )
-            )
-        if _rapidocr_available():
-            candidates.append(
-                (
-                    "RapidOCR PP-OCRv6 Small (CPU fallback)",
-                    lambda: _run_rapidocr(image_path, use_cuda=False),
-                )
-            )
-        if shutil.which("tesseract") is not None:
-            candidates.append(
-                (
-                    f"Tesseract fallback ({self.tesseract_languages})",
-                    lambda: _run_tesseract(
-                        image_path,
-                        self.tesseract_languages,
-                    ),
-                )
-            )
-        # Unlimited-OCR is intentionally excluded from Auto. It is retained as
-        # an explicit experimental option because long-document generation can
-        # collapse into repeated phrases even when the runtime itself works.
-
-        for label, runner in candidates:
-            try:
-                markdown = runner()
-                self.last_engine = label
-                return markdown
-            except Exception as error:
-                errors.append(f"{label}: {error}")
-
-        detail = "; ".join(errors) or "No local OCR runtime is installed"
-        raise RuntimeError(f"No local OCR engine could process the image. {detail}")
+        adapter = create_ocr_adapter(self.engine, self.tesseract_languages)
+        markdown = adapter.convert_image(image_path)
+        self.last_engine = (
+            adapter.last_label
+            if isinstance(adapter, AutoOcrAdapter)
+            else adapter.label
+        )
+        return markdown
 
     def convert_path(self, image_path: str | Path) -> str:
         """OCR a local image path and reject empty engine output."""

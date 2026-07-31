@@ -282,6 +282,53 @@
       color: var(--muted);
       font: 11px/1.5 var(--data);
     }
+    .batch-controls {
+      margin-top: 16px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 12px;
+    }
+    .merge-option {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      color: var(--ink);
+      font-size: 13px;
+    }
+    .merge-option input { accent-color: var(--scan); }
+    .start-button {
+      padding: 10px 17px;
+      border: 1px solid var(--scan);
+      border-radius: 8px;
+      color: #fff;
+      background: var(--scan);
+      font-weight: 750;
+      cursor: pointer;
+    }
+    .start-button:disabled { opacity: .45; cursor: not-allowed; }
+    .file-queue {
+      max-height: 150px;
+      margin: 14px 0 0;
+      padding: 0;
+      overflow: auto;
+      list-style: none;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: #fff;
+    }
+    .file-queue:empty { display: none; }
+    .file-queue li {
+      padding: 8px 11px;
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid #e8edf3;
+      font-size: 12px;
+    }
+    .file-queue li:last-child { border-bottom: 0; }
+    .file-queue span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .file-queue span:last-child { flex: none; color: var(--muted); font-family: var(--data); }
     .cloud-notice {
       display: none;
       margin-top: 14px;
@@ -460,6 +507,86 @@
       font-weight: 700;
       text-decoration: none;
     }
+    .result-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .download-button.secondary {
+      color: var(--ink);
+      border: 1px solid var(--line-strong);
+      background: #fff;
+    }
+    .result-files {
+      margin: 0;
+      padding: 8px 20px 18px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 8px;
+      list-style: none;
+    }
+    .result-files a {
+      padding: 10px 12px;
+      display: block;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      color: var(--ink);
+      background: #fff;
+      font-size: 12px;
+      text-decoration: none;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .history {
+      margin-top: 24px;
+      padding: 22px;
+      border: 1px solid var(--line-strong);
+      border-radius: 16px;
+      background: rgba(251,252,254,.92);
+      box-shadow: 0 14px 38px rgba(30,49,74,.07);
+    }
+    .history-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .history-actions { display: flex; gap: 8px; }
+    .small-button {
+      padding: 8px 11px;
+      border: 1px solid var(--line-strong);
+      border-radius: 7px;
+      color: var(--ink);
+      background: #fff;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .small-button:disabled { opacity: .4; cursor: not-allowed; }
+    .history-list { display: grid; gap: 8px; }
+    .history-item {
+      padding: 12px;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 10px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: #fff;
+    }
+    .history-item input { accent-color: var(--scan); }
+    .history-name { overflow: hidden; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+    .history-meta { color: var(--muted); font: 11px/1.4 var(--data); }
+    .history-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+    .history-links a, .history-links button {
+      padding: 5px 8px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      color: var(--ink);
+      background: #f8fafc;
+      cursor: pointer;
+      font-size: 11px;
+      text-decoration: none;
+    }
+    .diff-output { margin-top: 14px; max-height: 430px; }
     pre {
       max-height: 360px;
       margin: 0;
@@ -497,8 +624,12 @@
       .input-panel, .status-panel { padding: 21px; }
       .drop { min-height: 245px; padding: 24px 18px; }
       .settings { grid-template-columns: 1fr; }
+      .batch-controls { grid-template-columns: 1fr; }
+      .start-button { width: 100%; }
       .result-head { align-items: flex-start; flex-direction: column; }
       .download-button { width: 100%; text-align: center; }
+      .history-item { grid-template-columns: auto minmax(0, 1fr); }
+      .history-links { grid-column: 1 / -1; justify-content: flex-start; }
     }
   </style>
 </head>
@@ -531,17 +662,22 @@
     <section class="workspace">
       <div class="input-panel">
         <div class="panel-head">
-          <h2 class="panel-title" data-i18n="choose_document">Choose a document</h2>
-          <span class="limit"><span data-i18n="up_to">UP TO</span> {{ max_file_size_mb }} MB</span>
+          <h2 class="panel-title" data-i18n="choose_document">Choose documents</h2>
+          <span class="limit">{{ max_batch_files }} FILES · {{ max_file_size_mb }} MB EACH</span>
         </div>
         <div id="drop" class="drop" tabindex="0" role="button" aria-label="Choose a document or image">
           <div>
             <div class="drop-icon" aria-hidden="true"></div>
-            <strong data-i18n="drop_file">Drop a file onto the desk</strong>
+            <strong data-i18n="drop_file">Drop files onto the desk</strong>
             <span class="drop-copy" data-i18n="supported_formats">PDF, Office, data, text and image formats</span><br>
-            <button class="choose-button" type="button" data-i18n="choose_file">Choose file</button>
-            <input id="file" type="file" hidden accept=".pdf,.docx,.doc,.pptx,.ppt,.xlsx,.xls,.html,.htm,.csv,.json,.xml,.txt,.md,.jpg,.jpeg,.png,.webp,.bmp,.tif,.tiff">
+            <button class="choose-button" type="button" data-i18n="choose_file">Choose files</button>
+            <input id="file" type="file" multiple hidden accept=".pdf,.docx,.doc,.pptx,.ppt,.xlsx,.xls,.html,.htm,.csv,.json,.xml,.txt,.md,.jpg,.jpeg,.png,.webp,.bmp,.tif,.tiff">
           </div>
+        </div>
+        <ul id="fileQueue" class="file-queue"></ul>
+        <div class="batch-controls">
+          <label class="merge-option"><input id="mergeFiles" type="checkbox"><span data-i18n="merge_files">Also combine all results into one Markdown</span></label>
+          <button id="startButton" class="start-button" type="button" disabled data-i18n="start_batch">Start conversion</button>
         </div>
 
         <div class="settings">
@@ -601,9 +737,24 @@
     <section id="result" class="result hidden">
       <div class="result-head">
         <div><strong data-i18n="markdown_ready">Markdown is ready</strong><div id="resultMeta" class="result-meta"></div></div>
-        <a id="download" class="download-button" data-i18n="download">Download Markdown</a>
+        <div class="result-actions">
+          <a id="download" class="download-button" data-i18n="download_zip">Download ZIP</a>
+          <a id="downloadMerged" class="download-button secondary hidden" data-i18n="download_merged">Download combined Markdown</a>
+        </div>
       </div>
-      <pre id="preview"></pre>
+      <ul id="resultFiles" class="result-files"></ul>
+    </section>
+
+    <section class="history">
+      <div class="history-head">
+        <div><p class="eyebrow" data-i18n="history_eyebrow">Local history</p><h2 class="panel-title" data-i18n="history_title">Conversions retained on this computer</h2></div>
+        <div class="history-actions">
+          <button id="compareButton" class="small-button" type="button" disabled data-i18n="compare">Compare two results</button>
+          <button id="refreshHistory" class="small-button" type="button" data-i18n="refresh">Refresh</button>
+        </div>
+      </div>
+      <div id="historyList" class="history-list"></div>
+      <pre id="diffOutput" class="diff-output hidden"></pre>
     </section>
   </main>
 
@@ -621,6 +772,8 @@
         drop_file: '把文件拖到这里',
         supported_formats: '支持 PDF、Office、数据、文本和图片格式',
         choose_file: '选择文件',
+        merge_files: '同时把全部结果合并为一个 Markdown',
+        start_batch: '开始转换',
         ocr_engine: 'OCR 引擎',
         engine_auto: '自动 · 推荐',
         engine_mineru: 'MinerU 云端 · VLM',
@@ -672,7 +825,20 @@
         unlimited_experimental: 'Unlimited-OCR 实验性',
         install_local_ocr: '请运行安装程序添加本地 OCR。',
         markdown_ready: 'Markdown 已生成',
-        download: '下载 Markdown'
+        download: '下载 Markdown',
+        download_zip: '下载 ZIP',
+        download_merged: '下载合并文档',
+        history_eyebrow: '本机历史',
+        history_title: '保存在这台电脑上的转换记录',
+        compare: '对比两个结果',
+        refresh: '刷新',
+        retry: '重试',
+        no_history: '还没有转换记录。',
+        selected_files: '已选择 {count} 个文件',
+        batch_progress: '已完成 {completed} / {total} 个文件',
+        file_too_many: '一次最多选择 {{ max_batch_files }} 个文件。',
+        batch_too_large: '本批文件总大小超过 {{ max_batch_total_mb }} MB。',
+        select_two: '请选择两个已完成的结果进行对比。'
       },
       en: {
         title: 'MarkItDown WebUI 2',
@@ -681,11 +847,13 @@
         eyebrow: 'Document to Markdown',
         headline: 'See every page make progress.',
         intro: 'Convert locally with page progress, or explicitly choose MinerU cloud for difficult long documents.',
-        choose_document: 'Choose a document',
+        choose_document: 'Choose documents',
         up_to: 'UP TO',
-        drop_file: 'Drop a file onto the desk',
+        drop_file: 'Drop files onto the desk',
         supported_formats: 'PDF, Office, data, text and image formats',
-        choose_file: 'Choose file',
+        choose_file: 'Choose files',
+        merge_files: 'Also combine all results into one Markdown',
+        start_batch: 'Start conversion',
         ocr_engine: 'OCR engine',
         engine_auto: 'Auto · recommended',
         engine_mineru: 'MinerU Cloud · VLM',
@@ -721,7 +889,17 @@
         tesseract_ready: 'Tesseract ready · {count} models', mineru_ready: 'MinerU Cloud configured',
         unlimited_experimental: 'Unlimited-OCR experimental',
         install_local_ocr: 'Run the installer to add local OCR.',
-        markdown_ready: 'Markdown is ready', download: 'Download Markdown'
+        markdown_ready: 'Markdown is ready', download: 'Download Markdown',
+        download_zip: 'Download ZIP', download_merged: 'Download combined Markdown',
+        history_eyebrow: 'Local history',
+        history_title: 'Conversions retained on this computer',
+        compare: 'Compare two results', refresh: 'Refresh', retry: 'Retry',
+        no_history: 'No conversion history yet.',
+        selected_files: '{count} files selected',
+        batch_progress: '{completed} of {total} files complete',
+        file_too_many: 'Choose at most {{ max_batch_files }} files at once.',
+        batch_too_large: 'This batch exceeds {{ max_batch_total_mb }} MB.',
+        select_two: 'Select two completed results to compare.'
       }
     };
     const language = new URLSearchParams(window.location.search).get('lang') === 'en' ? 'en' : 'zh-CN';
@@ -742,32 +920,33 @@
     languageLink.href = language === 'zh-CN' ? '?lang=en' : '?lang=zh-CN';
 
     const caps = {{ ocr_capabilities|tojson }};
-    const drop = document.getElementById('drop');
-    const fileInput = document.getElementById('file');
-    const engine = document.getElementById('engine');
-    const tesseractLanguages = document.getElementById('tesseractLanguages');
-    const cloudNotice = document.getElementById('cloudNotice');
-    const cloudConsent = document.getElementById('cloudConsent');
-    const mineruToken = document.getElementById('mineruToken');
-    const privacyText = document.getElementById('privacyText');
-    const emptyState = document.getElementById('emptyState');
-    const jobState = document.getElementById('jobState');
-    const stateLabel = document.getElementById('stateLabel');
-    const jobPhase = document.getElementById('jobPhase');
-    const jobFilename = document.getElementById('jobFilename');
-    const pageCount = document.getElementById('pageCount');
-    const pageCaption = document.getElementById('pageCaption');
-    const progressFill = document.getElementById('progressFill');
-    const elapsed = document.getElementById('elapsed');
-    const percent = document.getElementById('percent');
-    const cancelButton = document.getElementById('cancelButton');
-    const errorBox = document.getElementById('error');
-    const result = document.getElementById('result');
-    const imageExt = new Set(['jpg','jpeg','png','webp','bmp','tif','tiff']);
-    let activeJobId = null;
-    let activeFilename = '';
-    let jobStartedAt = null;
-    let jobFinishedAt = null;
+    const byId = id => document.getElementById(id);
+    const drop = byId('drop');
+    const fileInput = byId('file');
+    const fileQueue = byId('fileQueue');
+    const startButton = byId('startButton');
+    const engine = byId('engine');
+    const tesseractLanguages = byId('tesseractLanguages');
+    const cloudNotice = byId('cloudNotice');
+    const cloudConsent = byId('cloudConsent');
+    const mineruToken = byId('mineruToken');
+    const emptyState = byId('emptyState');
+    const jobState = byId('jobState');
+    const stateLabel = byId('stateLabel');
+    const jobPhase = byId('jobPhase');
+    const jobFilename = byId('jobFilename');
+    const pageCount = byId('pageCount');
+    const pageCaption = byId('pageCaption');
+    const progressFill = byId('progressFill');
+    const elapsed = byId('elapsed');
+    const percent = byId('percent');
+    const cancelButton = byId('cancelButton');
+    const errorBox = byId('error');
+    const result = byId('result');
+    const terminalStates = new Set(['completed','completed_with_errors','failed','cancelled']);
+    let selectedFiles = [];
+    let activeBatchId = null;
+    let batchStartedAt = null;
     let pollTimer = null;
     let clockTimer = null;
 
@@ -777,43 +956,58 @@
     if (caps.tesseract_available) status.push(t('tesseract_ready', {count: caps.tesseract_language_count}));
     if (caps.mineru.configured) status.push(t('mineru_ready'));
     if (caps.unlimited_available) status.push(t('unlimited_experimental'));
-    document.getElementById('ocrStatus').textContent = status.join('  /  ') || t('install_local_ocr');
+    byId('ocrStatus').textContent = status.join('  /  ') || t('install_local_ocr');
+
     const phaseTranslations = {
       'Reading document': 'reading_document',
-      'Uploading securely to MinerU': 'uploading_mineru',
-      'MinerU cloud is parsing pages': 'mineru_parsing',
-      'Recognizing scanned pages': 'recognizing_pages',
-      'Preparing Markdown': 'preparing_markdown',
+      'Recognizing pages': 'recognizing_pages',
       'Markdown ready': 'markdown_ready_phase',
       'Conversion failed': 'conversion_failed_phase',
       'Waiting to start': 'waiting_to_start',
-      'Stopping after the current page': 'stopping_page'
+      'Conversion cancelled': 'cancelled'
     };
     const translatedPhase = phase => t(phaseTranslations[phase] || phase);
+    const formatBytes = size => size < 1024 * 1024
+      ? `${Math.max(1, Math.round(size / 1024))} KB`
+      : `${(size / 1024 / 1024).toFixed(1)} MB`;
+
     function updateEngineNotice() {
       const cloud = engine.value === 'mineru';
       cloudNotice.classList.toggle('visible', cloud);
       tesseractLanguages.disabled = engine.value !== 'tesseract';
-      privacyText.textContent = cloud ? t('privacy_cloud') : t('privacy_local');
+      byId('privacyText').textContent = cloud ? t('privacy_cloud') : t('privacy_local');
       if (!cloud) cloudConsent.checked = false;
     }
-    engine.addEventListener('change', updateEngineNotice);
-    updateEngineNotice();
-    fetch('/cleanup', {method: 'POST'}).catch(() => {});
 
-    function choose(event) {
-      if (event.target === fileInput) return;
-      event.stopPropagation();
-      if (!activeJobId) fileInput.click();
+    function chooseFiles(files) {
+      const items = Array.from(files || []);
+      if (items.length > {{ max_batch_files }}) return fail(t('file_too_many'));
+      if (items.some(file => file.size > {{ max_file_size_bytes }})) return fail(t('file_too_large'));
+      if (items.reduce((sum, file) => sum + file.size, 0) > {{ max_batch_total_mb }} * 1024 * 1024) return fail(t('batch_too_large'));
+      selectedFiles = items;
+      fileQueue.replaceChildren(...items.map(file => {
+        const row = document.createElement('li');
+        const name = document.createElement('span');
+        const size = document.createElement('span');
+        name.textContent = file.name;
+        size.textContent = formatBytes(file.size);
+        row.append(name, size);
+        return row;
+      }));
+      startButton.disabled = !items.length || Boolean(activeBatchId);
+      errorBox.classList.add('hidden');
     }
-    drop.addEventListener('click', choose);
+
+    drop.addEventListener('click', event => {
+      if (event.target !== fileInput && !activeBatchId) fileInput.click();
+    });
     drop.addEventListener('keydown', event => {
-      if (event.key === 'Enter' || event.key === ' ') choose(event);
+      if ((event.key === 'Enter' || event.key === ' ') && !activeBatchId) fileInput.click();
     });
     for (const name of ['dragenter','dragover']) {
       drop.addEventListener(name, event => {
         event.preventDefault();
-        if (!activeJobId) drop.classList.add('drag');
+        if (!activeBatchId) drop.classList.add('drag');
       });
     }
     for (const name of ['dragleave','drop']) {
@@ -823,74 +1017,73 @@
       });
     }
     drop.addEventListener('drop', event => {
-      const file = event.dataTransfer.files[0];
-      if (file && !activeJobId) startConversion(file);
+      if (!activeBatchId) chooseFiles(event.dataTransfer.files);
     });
-    fileInput.addEventListener('change', () => {
-      if (fileInput.files[0]) startConversion(fileInput.files[0]);
-    });
-    cancelButton.addEventListener('click', cancelConversion);
+    fileInput.addEventListener('change', () => chooseFiles(fileInput.files));
+    engine.addEventListener('change', updateEngineNotice);
+    startButton.addEventListener('click', startBatch);
+    cancelButton.addEventListener('click', cancelBatch);
+    byId('refreshHistory').addEventListener('click', loadHistory);
+    byId('compareButton').addEventListener('click', compareSelected);
+    updateEngineNotice();
+    fetch('/cleanup', {method: 'POST'}).catch(() => {});
+    loadHistory();
 
-    async function startConversion(file) {
-      const ext = file.name.split('.').pop().toLowerCase();
-      if (file.size > {{ max_file_size_bytes }}) return fail(t('file_too_large'));
-      if (imageExt.has(ext) && !caps.available) return fail(t('local_ocr_missing'));
+    async function startBatch() {
+      if (!selectedFiles.length) return;
       if (engine.value === 'mineru' && !cloudConsent.checked) return fail(t('confirm_cloud'));
-
       resetOutput();
-      activeFilename = file.name;
-      jobStartedAt = Date.now();
-      renderPending(t('uploading_file'));
+      batchStartedAt = Date.now();
+      renderPending();
       const data = new FormData();
-      data.append('file', file);
+      selectedFiles.forEach(file => data.append('files', file));
       data.append('ocr_engine', engine.value);
       data.append('tesseract_languages', tesseractLanguages.value);
+      data.append('merge_files', byId('mergeFiles').checked ? 'yes' : 'no');
       data.append('cloud_consent', cloudConsent.checked ? 'yes' : 'no');
       data.append('mineru_api_token', engine.value === 'mineru' ? mineruToken.value : '');
-
       try {
-        const response = await fetch('/api/jobs', {method: 'POST', body: data});
+        const response = await fetch('/api/batches', {method: 'POST', body: data});
         const body = await response.json();
         if (!response.ok) throw new Error(body.error || t('start_failed'));
         if (engine.value === 'mineru') mineruToken.value = '';
-        activeJobId = body.id;
-        renderJob(body);
-        pollTimer = window.setInterval(pollJob, 700);
+        activeBatchId = body.id;
+        renderBatch(body);
+        pollTimer = window.setInterval(pollBatch, 700);
         clockTimer = window.setInterval(updateElapsed, 250);
       } catch (error) {
         finishTimers();
-        activeJobId = null;
+        activeBatchId = null;
         drop.classList.remove('busy');
-        fail(error.message);
+        startButton.disabled = false;
         showEmpty();
-      } finally {
-        fileInput.value = '';
+        fail(error.message);
       }
     }
 
-    async function pollJob() {
-      if (!activeJobId) return;
+    async function pollBatch() {
+      if (!activeBatchId) return;
       try {
-        const response = await fetch(`/api/jobs/${activeJobId}`, {cache: 'no-store'});
+        const response = await fetch(`/api/batches/${activeBatchId}`, {cache: 'no-store'});
         const body = await response.json();
         if (!response.ok) throw new Error(body.error || t('progress_unavailable'));
-        renderJob(body);
-        if (['completed','failed','cancelled'].includes(body.status)) finishJob(body);
+        renderBatch(body);
+        if (terminalStates.has(body.status)) finishBatch(body);
       } catch (error) {
         finishTimers();
         fail(error.message);
       }
     }
 
-    async function cancelConversion() {
-      if (!activeJobId) return;
+    async function cancelBatch() {
+      if (!activeBatchId) return;
       cancelButton.disabled = true;
       cancelButton.textContent = t('cancelling');
       try {
-        const response = await fetch(`/api/jobs/${activeJobId}`, {method: 'DELETE'});
+        const response = await fetch(`/api/batches/${activeBatchId}`, {method: 'DELETE'});
         const body = await response.json();
         if (!response.ok) throw new Error(body.error || t('cancel_failed'));
-        renderJob(body);
+        renderBatch(body);
       } catch (error) {
         cancelButton.disabled = false;
         cancelButton.textContent = t('cancel');
@@ -898,78 +1091,186 @@
       }
     }
 
-    function renderPending(phase) {
+    function renderPending() {
       emptyState.classList.add('hidden');
       jobState.classList.remove('hidden');
       drop.classList.add('busy');
+      startButton.disabled = true;
       stateLabel.className = 'state-label running';
       stateLabel.textContent = t('working');
-      jobPhase.textContent = phase;
-      jobFilename.textContent = activeFilename;
-      pageCount.textContent = '— / —';
-      pageCaption.textContent = t('preparing_pages');
+      jobPhase.textContent = t('uploading_file');
+      jobFilename.textContent = t('selected_files', {count: selectedFiles.length});
+      pageCount.textContent = `0 / ${selectedFiles.length}`;
+      pageCaption.textContent = t('waiting_to_start');
       progressFill.className = 'progress-fill indeterminate';
       progressFill.style.width = '';
       percent.textContent = t('working');
       cancelButton.disabled = true;
-      cancelButton.textContent = t('preparing');
+      cancelButton.classList.remove('hidden');
       updateElapsed();
     }
 
-    function renderJob(job) {
+    function renderBatch(batch) {
+      const jobs = batch.jobs || [];
+      const current = jobs.find(job => job.status === 'running') || jobs.find(job => job.status === 'queued');
+      const finished = (batch.completed_files || 0) + (batch.failed_files || 0) + (batch.cancelled_files || 0);
+      const overall = batch.total_files ? Math.round(finished / batch.total_files * 100) : 0;
       emptyState.classList.add('hidden');
       jobState.classList.remove('hidden');
       drop.classList.add('busy');
-      if (job.started_at) jobStartedAt = job.started_at * 1000;
-      if (job.finished_at) jobFinishedAt = job.finished_at * 1000;
-      jobPhase.textContent = translatedPhase(job.phase);
-      jobFilename.textContent = activeFilename;
-
-      if (job.total_pages) {
-        pageCount.textContent = `${job.current_page} / ${job.total_pages}`;
-        pageCaption.textContent = job.current_page
-          ? t('page_progress', {current: job.current_page, total: job.total_pages})
-          : t('pages_found', {total: job.total_pages});
-        progressFill.className = 'progress-fill';
-        progressFill.style.width = `${job.progress}%`;
-        percent.textContent = `${job.progress}%`;
+      jobFilename.textContent = current ? current.source_name : t('selected_files', {count: batch.total_files});
+      jobPhase.textContent = current ? translatedPhase(current.phase) : t('preparing_markdown');
+      if (current && current.total_pages) {
+        pageCount.textContent = `${current.current_page} / ${current.total_pages}`;
+        pageCaption.textContent = current.current_page
+          ? t('page_progress', {current: current.current_page, total: current.total_pages})
+          : t('pages_found', {total: current.total_pages});
       } else {
-        pageCount.textContent = '— / —';
-        pageCaption.textContent = t('analyzing');
-        progressFill.className = 'progress-fill indeterminate';
-        progressFill.style.width = '';
-        percent.textContent = t('working');
+        pageCount.textContent = `${finished} / ${batch.total_files}`;
+        pageCaption.textContent = t('batch_progress', {completed: finished, total: batch.total_files});
       }
-
-      const terminal = ['completed','failed','cancelled'].includes(job.status);
-      stateLabel.className = `state-label ${job.status === 'completed' ? 'done' : terminal ? 'error' : 'running'}`;
-      stateLabel.textContent = job.status === 'completed' ? t('complete') : job.status === 'cancelled' ? t('cancelled') : job.status === 'failed' ? t('stopped') : job.status === 'cancelling' ? t('cancelling') : t('working');
-      cancelButton.disabled = job.status === 'cancelling' || terminal;
-      cancelButton.textContent = job.status === 'cancelling' ? t('cancelling') : t('cancel');
+      progressFill.className = 'progress-fill';
+      progressFill.style.width = `${overall}%`;
+      percent.textContent = `${overall}%`;
+      const terminal = terminalStates.has(batch.status);
+      stateLabel.className = `state-label ${batch.status === 'completed' ? 'done' : terminal ? 'error' : 'running'}`;
+      stateLabel.textContent = batch.status === 'completed' ? t('complete') : batch.status === 'cancelled' ? t('cancelled') : terminal ? t('stopped') : batch.status === 'cancelling' ? t('cancelling') : t('working');
+      cancelButton.disabled = batch.status === 'cancelling' || terminal;
+      cancelButton.textContent = batch.status === 'cancelling' ? t('cancelling') : t('cancel');
       cancelButton.classList.toggle('hidden', terminal);
       updateElapsed();
     }
 
-    function finishJob(job) {
+    function finishBatch(batch) {
       finishTimers();
       drop.classList.remove('busy');
-      if (job.status === 'completed') {
-        document.getElementById('preview').textContent = job.content_preview || '';
-        document.getElementById('resultMeta').textContent = [job.file_type, job.ocr_engine].filter(Boolean).join('  /  ');
-        document.getElementById('download').href = job.download_url;
+      activeBatchId = null;
+      startButton.disabled = !selectedFiles.length;
+      const completed = (batch.jobs || []).filter(job => job.status === 'completed');
+      if (completed.length) {
+        byId('resultMeta').textContent = t('batch_progress', {completed: completed.length, total: batch.total_files});
+        byId('download').href = batch.archive_url || '#';
+        byId('download').classList.toggle('hidden', !batch.archive_url);
+        byId('downloadMerged').href = batch.merged_url || '#';
+        byId('downloadMerged').classList.toggle('hidden', !batch.merged_url);
+        byId('resultFiles').replaceChildren(...completed.map(job => {
+          const item = document.createElement('li');
+          const link = document.createElement('a');
+          link.href = job.download_url;
+          link.textContent = job.output_name;
+          item.append(link);
+          return item;
+        }));
         result.classList.remove('hidden');
-      } else if (job.status === 'failed') {
-        fail(`${t('conversion_failed')}${job.error || t('unknown_error')}`);
       }
-      activeJobId = null;
+      const failed = (batch.jobs || []).filter(job => job.status === 'failed');
+      if (failed.length) fail(`${t('conversion_failed')}${failed[0].error || t('unknown_error')}`, false);
+      loadHistory();
+    }
+
+    async function loadHistory() {
+      try {
+        const response = await fetch('/api/history?limit=30', {cache: 'no-store'});
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error || t('progress_unavailable'));
+        const jobs = body.batches.flatMap(batch => (batch.jobs || []).map(job => ({...job, batch})));
+        const rows = jobs.map(({batch, ...job}) => historyRow(job, batch));
+        if (!rows.length) {
+          const empty = document.createElement('div');
+          empty.className = 'history-meta';
+          empty.textContent = t('no_history');
+          rows.push(empty);
+        }
+        byId('historyList').replaceChildren(...rows);
+        updateCompareButton();
+      } catch (error) {
+        fail(error.message, false);
+      }
+    }
+
+    function historyRow(job, batch) {
+      const row = document.createElement('div');
+      row.className = 'history-item';
+      const check = document.createElement('input');
+      check.type = 'checkbox';
+      check.className = 'compare-choice';
+      check.value = job.id;
+      check.disabled = job.status !== 'completed';
+      check.setAttribute('aria-label', `${t('compare')}: ${job.source_name}`);
+      check.addEventListener('change', () => {
+        const checked = Array.from(document.querySelectorAll('.compare-choice:checked'));
+        if (checked.length > 2) check.checked = false;
+        updateCompareButton();
+      });
+      const info = document.createElement('div');
+      const name = document.createElement('div');
+      name.className = 'history-name';
+      name.textContent = job.source_name;
+      const meta = document.createElement('div');
+      meta.className = 'history-meta';
+      meta.textContent = `${job.status} · ${job.used_engine || batch.ocr_engine} · ${new Date(job.created_at * 1000).toLocaleString(language)}`;
+      info.append(name, meta);
+      const links = document.createElement('div');
+      links.className = 'history-links';
+      if (job.download_url) {
+        const download = document.createElement('a');
+        download.href = job.download_url;
+        download.textContent = job.output_name;
+        links.append(download);
+      }
+      if (job.status === 'failed' || job.status === 'completed') {
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.textContent = t('retry');
+        retry.addEventListener('click', () => retryJob(job.id, batch.ocr_engine));
+        links.append(retry);
+      }
+      row.append(check, info, links);
+      return row;
+    }
+
+    function updateCompareButton() {
+      byId('compareButton').disabled = document.querySelectorAll('.compare-choice:checked').length !== 2;
+    }
+
+    async function compareSelected() {
+      const choices = Array.from(document.querySelectorAll('.compare-choice:checked')).map(input => input.value);
+      if (choices.length !== 2) return fail(t('select_two'), false);
+      try {
+        const response = await fetch(`/api/compare?left=${encodeURIComponent(choices[0])}&right=${encodeURIComponent(choices[1])}`);
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error || t('unknown_error'));
+        byId('diffOutput').textContent = body.diff || (body.different ? '' : 'No differences.');
+        byId('diffOutput').classList.remove('hidden');
+        byId('diffOutput').scrollIntoView({behavior: 'smooth', block: 'nearest'});
+      } catch (error) {
+        fail(error.message, false);
+      }
+    }
+
+    async function retryJob(jobId, ocrEngine) {
+      if (ocrEngine === 'mineru' && !cloudConsent.checked) return fail(t('confirm_cloud'), false);
+      const data = new FormData();
+      data.append('cloud_consent', cloudConsent.checked ? 'yes' : 'no');
+      data.append('mineru_api_token', ocrEngine === 'mineru' ? mineruToken.value : '');
+      try {
+        const response = await fetch(`/api/history/jobs/${jobId}/retry`, {method: 'POST', body: data});
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error || t('start_failed'));
+        activeBatchId = body.id;
+        batchStartedAt = Date.now();
+        renderBatch(body);
+        pollTimer = window.setInterval(pollBatch, 700);
+        clockTimer = window.setInterval(updateElapsed, 250);
+      } catch (error) {
+        fail(error.message, false);
+      }
     }
 
     function updateElapsed() {
-      if (!jobStartedAt) return;
-      const end = jobFinishedAt || Date.now();
-      const seconds = Math.max(0, Math.floor((end - jobStartedAt) / 1000));
-      const minutes = Math.floor(seconds / 60);
-      elapsed.textContent = `${String(minutes).padStart(2,'0')}:${String(seconds % 60).padStart(2,'0')}`;
+      if (!batchStartedAt) return;
+      const seconds = Math.max(0, Math.floor((Date.now() - batchStartedAt) / 1000));
+      elapsed.textContent = `${String(Math.floor(seconds / 60)).padStart(2,'0')}:${String(seconds % 60).padStart(2,'0')}`;
     }
 
     function finishTimers() {
@@ -983,7 +1284,7 @@
       finishTimers();
       errorBox.classList.add('hidden');
       result.classList.add('hidden');
-      jobFinishedAt = null;
+      byId('diffOutput').classList.add('hidden');
       cancelButton.classList.remove('hidden');
     }
 
@@ -992,10 +1293,10 @@
       emptyState.classList.remove('hidden');
     }
 
-    function fail(message) {
+    function fail(message, hideResult = true) {
       errorBox.textContent = message;
       errorBox.classList.remove('hidden');
-      result.classList.add('hidden');
+      if (hideResult) result.classList.add('hidden');
     }
   </script>
 </body>

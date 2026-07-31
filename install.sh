@@ -15,7 +15,10 @@ DOMAIN="gui/$(id -u)"
 PLIST="$HOME/Library/LaunchAgents/${LABEL}.plist"
 PORT="${PORT:-5001}"
 MAX_FILE_SIZE_MB="${MAX_FILE_SIZE_MB:-500}"
+MAX_BATCH_FILES="${MAX_BATCH_FILES:-20}"
+MAX_BATCH_TOTAL_MB="${MAX_BATCH_TOTAL_MB:-2000}"
 CLEANUP_AGE_HOURS="${CLEANUP_AGE_HOURS:-1}"
+HISTORY_RETENTION_DAYS="${HISTORY_RETENTION_DAYS:-30}"
 INSTALL_LOCAL_OCR="${INSTALL_LOCAL_OCR:-1}"
 DOWNLOAD_OCR_MODEL="${DOWNLOAD_OCR_MODEL:-0}"
 INSTALL_MCP="${INSTALL_MCP:-1}"
@@ -106,7 +109,13 @@ cat > "$PLIST" <<PLIST_EOF
 <key>PATH</key><string>${SERVICE_PATH}</string>
 <key>PORT</key><string>${PORT}</string>
 <key>MAX_FILE_SIZE_MB</key><string>${MAX_FILE_SIZE_MB}</string>
+<key>MAX_BATCH_FILES</key><string>${MAX_BATCH_FILES}</string>
+<key>MAX_BATCH_TOTAL_MB</key><string>${MAX_BATCH_TOTAL_MB}</string>
 <key>CLEANUP_AGE_HOURS</key><string>${CLEANUP_AGE_HOURS}</string>
+<key>HISTORY_RETENTION_DAYS</key><string>${HISTORY_RETENTION_DAYS}</string>
+<key>MARKITDOWN_UPLOAD_DIR</key><string>${RUNTIME_DIR}/uploads</string>
+<key>MARKITDOWN_DATA_DIR</key><string>${RUNTIME_DIR}/uploads/data</string>
+<key>MARKITDOWN_BATCH_DIR</key><string>${RUNTIME_DIR}/uploads/batches</string>
 <key>MARKITDOWN_OCR_MODEL</key><string>${MARKITDOWN_OCR_MODEL}</string>
 <key>MARKITDOWN_OCR_MAX_TOKENS</key><string>${MARKITDOWN_OCR_MAX_TOKENS}</string>
 <key>MARKITDOWN_PDF_OCR_ENGINE</key><string>${MARKITDOWN_PDF_OCR_ENGINE}</string>

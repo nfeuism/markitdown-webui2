@@ -8,7 +8,10 @@ $SourceDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RuntimeDir = if ($env:MARKITDOWN_APP_DIR) { $env:MARKITDOWN_APP_DIR } else { Join-Path $env:LOCALAPPDATA 'MarkItDownWebUI2\runtime' }
 $Port = if ($env:PORT) { $env:PORT } else { '5001' }
 $MaxFileSize = if ($env:MAX_FILE_SIZE_MB) { $env:MAX_FILE_SIZE_MB } else { '500' }
+$MaxBatchFiles = if ($env:MAX_BATCH_FILES) { $env:MAX_BATCH_FILES } else { '20' }
+$MaxBatchTotal = if ($env:MAX_BATCH_TOTAL_MB) { $env:MAX_BATCH_TOTAL_MB } else { '2000' }
 $CleanupAge = if ($env:CLEANUP_AGE_HOURS) { $env:CLEANUP_AGE_HOURS } else { '1' }
+$HistoryRetention = if ($env:HISTORY_RETENTION_DAYS) { $env:HISTORY_RETENTION_DAYS } else { '30' }
 $InstallMcp = if ($env:INSTALL_MCP) { $env:INSTALL_MCP } else { '1' }
 $InstallLocalOcr = if ($env:INSTALL_LOCAL_OCR) { $env:INSTALL_LOCAL_OCR } else { '1' }
 $Uv = (Get-Command uv -ErrorAction SilentlyContinue).Source
@@ -76,9 +79,14 @@ $EnvFile = Join-Path $RuntimeDir 'runtime-env.ps1'
 @"
 `$env:PORT = '$Port'
 `$env:MAX_FILE_SIZE_MB = '$MaxFileSize'
+`$env:MAX_BATCH_FILES = '$MaxBatchFiles'
+`$env:MAX_BATCH_TOTAL_MB = '$MaxBatchTotal'
 `$env:CLEANUP_AGE_HOURS = '$CleanupAge'
+`$env:HISTORY_RETENTION_DAYS = '$HistoryRetention'
 `$env:MARKITDOWN_APP_DIR = '$($RuntimeDir.Replace("'", "''"))'
 `$env:MARKITDOWN_UPLOAD_DIR = '$((Join-Path $RuntimeDir 'uploads').Replace("'", "''"))'
+`$env:MARKITDOWN_DATA_DIR = '$((Join-Path $RuntimeDir 'uploads\\data').Replace("'", "''"))'
+`$env:MARKITDOWN_BATCH_DIR = '$((Join-Path $RuntimeDir 'uploads\\batches').Replace("'", "''"))'
 "@ | Set-Content -Encoding UTF8 -Path $EnvFile
 
 $StartupDir = [Environment]::GetFolderPath('Startup')
