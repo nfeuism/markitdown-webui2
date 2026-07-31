@@ -21,10 +21,18 @@ def application_data_root() -> Path:
 def main() -> None:
     root = application_data_root()
     root.mkdir(parents=True, exist_ok=True)
+    log_stream = (root / "desktop-sidecar.log").open(
+        "a",
+        encoding="utf-8",
+        buffering=1,
+    )
+    sys.stdout = log_stream
+    sys.stderr = log_stream
     os.environ.setdefault("MARKITDOWN_UPLOAD_DIR", str(root / "uploads"))
     os.environ.setdefault("MARKITDOWN_DATA_DIR", str(root / "data"))
     os.environ.setdefault("MARKITDOWN_BATCH_DIR", str(root / "batches"))
     os.environ.setdefault("MINERU_API_TOKEN_FILE", str(root / "mineru-token"))
+    os.environ.setdefault("MARKITDOWN_DESKTOP", "1")
     os.environ.setdefault("PORT", "51245")
 
     from app import app

@@ -6,6 +6,8 @@ from unittest.mock import patch
 
 from local_ocr import (
     LocalOcrImageConverter,
+    _rapidocr_available,
+    _rapidocr_cuda_available,
     _repair_unlimited_processor,
     _unlimited_output_issue,
     clean_unlimited_output,
@@ -45,6 +47,12 @@ class LocalOcrTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "Invalid Tesseract language"):
             normalize_tesseract_languages("../../bad model")
+
+    @patch.dict("os.environ", {"MARKITDOWN_DESKTOP": "1"})
+    @patch("local_ocr.importlib.util.find_spec", return_value=object())
+    def test_desktop_capability_check_does_not_import_onnx_runtime(self, _spec):
+        self.assertTrue(_rapidocr_available())
+        self.assertFalse(_rapidocr_cuda_available())
 
     def test_cleans_byte_level_tokens_and_grounding_boxes(self):
         raw = (

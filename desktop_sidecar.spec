@@ -5,7 +5,7 @@ from PyInstaller.utils.hooks import collect_all
 datas = [("templates", "templates")]
 binaries = []
 hiddenimports = []
-for package in ("markitdown", "rapidocr", "onnxruntime", "fitz"):
+for package in ("markitdown", "magika", "rapidocr", "onnxruntime", "fitz"):
     package_datas, package_binaries, package_hidden = collect_all(package)
     datas += package_datas
     binaries += package_binaries

@@ -23,6 +23,8 @@ class VersionTests(unittest.TestCase):
             {__version__, package_version, tauri_version, cargo_version},
             {__version__},
         )
+        sidecar_spec = (root / "desktop_sidecar.spec").read_text()
+        self.assertIn('"magika"', sidecar_spec)
 
 
 if __name__ == "__main__":

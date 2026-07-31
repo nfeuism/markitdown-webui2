@@ -2,7 +2,7 @@
 
 ## Version source
 
-Release version `1.0.0` is kept in:
+Release version `1.0.1` is kept in:
 
 - `version.py`
 - `package.json`

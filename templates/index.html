@@ -682,25 +682,23 @@
 
         <div class="settings">
           <label class="field"><span data-i18n="ocr_engine">OCR engine</span>
-            <select id="engine" {% if not ocr_capabilities.available %}disabled{% endif %}>
+            <select id="engine">
               <option value="auto" data-i18n="engine_auto">Auto · recommended</option>
-              {% if ocr_capabilities.rapidocr_cuda_available %}<option value="rapidocr-gpu">RapidOCR PP-OCRv6 · NVIDIA CUDA</option>{% endif %}
-              {% if ocr_capabilities.rapidocr_available %}<option value="rapidocr-cpu">RapidOCR PP-OCRv6 · CPU</option>{% endif %}
-              {% if ocr_capabilities.tesseract_available %}<option value="tesseract">Tesseract · CPU</option>{% endif %}
+              <option value="rapidocr-gpu" disabled>RapidOCR PP-OCRv6 · NVIDIA CUDA</option>
+              <option value="rapidocr-cpu" disabled>RapidOCR PP-OCRv6 · CPU</option>
+              <option value="tesseract" disabled>Tesseract · CPU</option>
               <option value="mineru" data-i18n="engine_mineru">MinerU Cloud · VLM</option>
-              {% if ocr_capabilities.unlimited_available %}<option value="unlimited" data-i18n="engine_unlimited">Unlimited-OCR · experimental</option>{% endif %}
+              <option value="unlimited" data-i18n="engine_unlimited" disabled>Unlimited-OCR · experimental</option>
             </select>
           </label>
           <label class="field"><span data-i18n="tesseract_language">Tesseract language</span>
-            <select id="tesseractLanguages" {% if not ocr_capabilities.tesseract_available %}disabled{% endif %}>
-              {% for option in ocr_capabilities.tesseract_language_options %}
-              <option value="{{ option.value }}" {% if option.value == ocr_capabilities.default_tesseract_languages %}selected{% endif %}>{{ option.label }}{% if option.label != option.value %} · {{ option.value }}{% endif %}</option>
-              {% endfor %}
+            <select id="tesseractLanguages" disabled>
+              <option value="chi_sim+eng">简体中文 + English · chi_sim+eng</option>
             </select>
           </label>
         </div>
         <div id="cloudNotice" class="cloud-notice">
-          <input id="mineruToken" class="cloud-token" type="password" autocomplete="off" spellcheck="false" data-i18n-placeholder="{% if ocr_capabilities.mineru.configured %}token_configured{% else %}token_paste{% endif %}">
+          <input id="mineruToken" class="cloud-token" type="password" autocomplete="off" spellcheck="false" data-i18n-placeholder="{% if mineru_configured %}token_configured{% else %}token_paste{% endif %}">
           <div><span data-i18n="no_token">No token?</span> <a href="https://mineru.net/apiManage/token" target="_blank" rel="noopener noreferrer" data-i18n="apply_token">Apply / manage a MinerU API Token ↗</a></div>
           <label><input id="cloudConsent" type="checkbox"><span data-i18n="cloud_consent">I understand this file will be uploaded to MinerU Cloud for parsing (maximum 200 MB and 200 PDF pages).</span></label>
         </div>
@@ -824,6 +822,7 @@
         mineru_ready: 'MinerU 云端已配置',
         unlimited_experimental: 'Unlimited-OCR 实验性',
         install_local_ocr: '请运行安装程序添加本地 OCR。',
+        checking_ocr: '正在后台检测 OCR 引擎，页面可以先使用。',
         markdown_ready: 'Markdown 已生成',
         download: '下载 Markdown',
         download_zip: '下载 ZIP',
@@ -889,6 +888,7 @@
         tesseract_ready: 'Tesseract ready · {count} models', mineru_ready: 'MinerU Cloud configured',
         unlimited_experimental: 'Unlimited-OCR experimental',
         install_local_ocr: 'Run the installer to add local OCR.',
+        checking_ocr: 'Checking OCR engines in the background. You can already use the page.',
         markdown_ready: 'Markdown is ready', download: 'Download Markdown',
         download_zip: 'Download ZIP', download_merged: 'Download combined Markdown',
         history_eyebrow: 'Local history',
@@ -919,7 +919,7 @@
     languageLink.textContent = language === 'zh-CN' ? 'English' : '简体中文';
     languageLink.href = language === 'zh-CN' ? '?lang=en' : '?lang=zh-CN';
 
-    const caps = {{ ocr_capabilities|tojson }};
+    let caps = null;
     const byId = id => document.getElementById(id);
     const drop = byId('drop');
     const fileInput = byId('file');
@@ -950,13 +950,56 @@
     let pollTimer = null;
     let clockTimer = null;
 
-    const status = [];
-    if (caps.rapidocr_cuda_available) status.push(t('rapid_cuda_ready'));
-    else if (caps.rapidocr_available) status.push(t('rapid_cpu_ready'));
-    if (caps.tesseract_available) status.push(t('tesseract_ready', {count: caps.tesseract_language_count}));
-    if (caps.mineru.configured) status.push(t('mineru_ready'));
-    if (caps.unlimited_available) status.push(t('unlimited_experimental'));
-    byId('ocrStatus').textContent = status.join('  /  ') || t('install_local_ocr');
+    byId('ocrStatus').textContent = t('checking_ocr');
+
+    function applyCapabilities(nextCaps) {
+      caps = nextCaps;
+      const availability = {
+        'rapidocr-gpu': caps.rapidocr_cuda_available,
+        'rapidocr-cpu': caps.rapidocr_available,
+        'tesseract': caps.tesseract_available,
+        'unlimited': caps.unlimited_available
+      };
+      for (const [value, available] of Object.entries(availability)) {
+        const option = engine.querySelector(`option[value="${value}"]`);
+        if (option) option.disabled = !available;
+      }
+
+      const languageOptions = (caps.tesseract_language_options || []).map(item => {
+        const option = document.createElement('option');
+        option.value = item.value;
+        option.textContent = item.label === item.value
+          ? item.value
+          : `${item.label} · ${item.value}`;
+        option.selected = item.value === caps.default_tesseract_languages;
+        return option;
+      });
+      if (languageOptions.length) {
+        tesseractLanguages.replaceChildren(...languageOptions);
+      }
+      mineruToken.placeholder = t(
+        caps.mineru.configured ? 'token_configured' : 'token_paste'
+      );
+
+      const status = [];
+      if (caps.rapidocr_cuda_available) status.push(t('rapid_cuda_ready'));
+      else if (caps.rapidocr_available) status.push(t('rapid_cpu_ready'));
+      if (caps.tesseract_available) status.push(t('tesseract_ready', {count: caps.tesseract_language_count}));
+      if (caps.mineru.configured) status.push(t('mineru_ready'));
+      if (caps.unlimited_available) status.push(t('unlimited_experimental'));
+      byId('ocrStatus').textContent = status.join('  /  ') || t('install_local_ocr');
+      updateEngineNotice();
+    }
+
+    async function loadOcrCapabilities() {
+      try {
+        const response = await fetch('/api/ocr-capabilities', {cache: 'no-store'});
+        if (!response.ok) throw new Error();
+        applyCapabilities(await response.json());
+      } catch (_error) {
+        byId('ocrStatus').textContent = t('install_local_ocr');
+      }
+    }
 
     const phaseTranslations = {
       'Reading document': 'reading_document',
@@ -974,7 +1017,11 @@
     function updateEngineNotice() {
       const cloud = engine.value === 'mineru';
       cloudNotice.classList.toggle('visible', cloud);
-      tesseractLanguages.disabled = engine.value !== 'tesseract';
+      tesseractLanguages.disabled = (
+        engine.value !== 'tesseract'
+        || !caps
+        || !caps.tesseract_available
+      );
       byId('privacyText').textContent = cloud ? t('privacy_cloud') : t('privacy_local');
       if (!cloud) cloudConsent.checked = false;
     }
@@ -1026,6 +1073,7 @@
     byId('refreshHistory').addEventListener('click', loadHistory);
     byId('compareButton').addEventListener('click', compareSelected);
     updateEngineNotice();
+    loadOcrCapabilities();
     fetch('/cleanup', {method: 'POST'}).catch(() => {});
     loadHistory();
 
