@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MarkItDown WebUI 2</title>
+  <style>
+    :root { color-scheme: light; font-family: "PingFang SC", system-ui, sans-serif; }
+    body { min-height: 100vh; margin: 0; display: grid; place-items: center; color: #10233f; background: #e9eef4; }
+    main { width: min(420px, calc(100% - 48px)); padding: 34px; border: 1px solid #9eacbd; border-radius: 18px; background: #fbfcfe; box-shadow: 0 22px 60px rgba(30,49,74,.13); }
+    p { color: #637083; }
+    .line { height: 5px; overflow: hidden; background: #dbe3ed; }
+    .line::after { content: ""; display: block; width: 38%; height: 100%; background: #1664d8; animation: scan 1s ease-in-out infinite alternate; }
+    @keyframes scan { from { transform: translateX(-60%); } to { transform: translateX(220%); } }
+  </style>
+</head>
+<body><main><h1>正在启动本地转换服务</h1><p>文档只会在你明确选择 MinerU 时上传云端。</p><div class="line"></div></main></body>
+</html>

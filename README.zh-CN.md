@@ -6,6 +6,29 @@ MarkItDown WebUI 2 是一个本机优先的“文件转 Markdown”工具，提�
 
 网页默认显示简体中文，右上角可随时切换 English；OCR 状态、逐页进度、取消按钮和下载区会同步切换语言。
 
+## v1.0 正式版功能
+
+- 一次选择最多 20 个文件；逐个转换以控制 OCR 内存占用。
+- 每个输入文件生成一个同名 `.md`，同名冲突自动添加 `(2)`。
+- 一键下载全部 Markdown 的 ZIP；可选按输入顺序合并为 `combined.md`。
+- SQLite 本机历史、失败重试、单个结果下载和任意两个结果的统一差异对比。
+- OCR 后端已拆分为 RapidOCR、Tesseract 和 Unlimited-OCR 独立适配器。
+- Tauri 桌面版将现有本机 WebUI 封装为 macOS `.app` 和 Windows 安装包。
+
+历史记录默认保留 30 天，源文件、结果、ZIP 和数据库均只在本机。网页中临时填写的 MinerU Token 不进入历史数据库。
+
+## 桌面版
+
+正式版本的 GitHub Release 提供：
+
+- Apple 芯片 macOS：`.app` / `.dmg`
+- Windows 10/11 x64：NSIS `.exe` / MSI
+
+桌面版无需用户另外安装 Python；内置的 Python/RapidOCR sidecar 只监听
+`127.0.0.1:51245`。首次启动需要释放内置运行库，可能需要几十秒。当前 macOS
+包使用 ad-hoc 签名，Windows 包尚未进行商业证书签名；发布者证书和 Apple
+公证配置见 [发布说明](docs/RELEASE.md)。
+
 ## 支持的平台与 OCR
 
 | 平台 | 首选 OCR | 自动备用 | 适合场景 |
@@ -53,9 +76,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 ## WebUI 操作
 
 1. 打开 `http://localhost:5001`；
-2. 拖入 PDF、Office 文件、网页、文本、数据文件或图片；
+2. 拖入 1—20 个 PDF、Office 文件、网页、文本、数据文件或图片；
 3. 图片识别时把“OCR engine”保持为 `Auto`；
-4. 检查 Markdown 预览并点击“Download Markdown”。
+4. 按需勾选“合并为一个 Markdown”，点击“开始转换”；
+5. 下载单个 Markdown、合并文档或 ZIP，在本机历史中可重试和对比。
 
 Windows 上的 `Auto` 顺序是：
 
@@ -239,6 +263,8 @@ Windows 默认目录：
 - 运行环境：`%LOCALAPPDATA%\MarkItDownWebUI2\runtime`
 - 日志：`%LOCALAPPDATA%\MarkItDownWebUI2\runtime\logs`
 - 临时上传：`%LOCALAPPDATA%\MarkItDownWebUI2\runtime\uploads`
+- 批量历史：`%LOCALAPPDATA%\MarkItDownWebUI2\runtime\uploads\batches`
+- 历史数据库：`%LOCALAPPDATA%\MarkItDownWebUI2\runtime\uploads\data\history.sqlite3`
 
 默认文件转换和 OCR 都在本机完成。只有用户主动选择 MinerU、填写或配置自己的 Token，并勾选云端上传确认后，待处理文件才会发送给 MinerU。网页输入的 Token 不写入仓库；本机凭据文件权限应保持为 `600`。
 

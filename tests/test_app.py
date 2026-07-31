@@ -61,6 +61,7 @@ class AppTests(unittest.TestCase):
         download = self.client.get(body["download_url"])
         self.assertEqual(download.status_code, 200)
         self.assertIn("chinese filename content", download.get_data(as_text=True))
+        download.close()
 
     def test_download_rejects_non_ascii_filename(self):
         # Regression: ``secure_filename`` collapses all-non-ASCII input to the

@@ -13,6 +13,25 @@ for **Claude Code, Codex, and Hermes Agent**.
 - Tesseract fallback with all official language and script models on macOS
 - Optional MinerU VLM cloud parsing with explicit upload consent
 - Unlimited-OCR retained as an explicit experimental option
+- Batch conversion, same-basename Markdown output, ZIP and ordered merge
+- SQLite local history, retry, cancellation, and unified result comparison
+- Tauri desktop packaging for macOS `.app`/DMG and Windows NSIS/MSI
+
+## Version 1.0
+
+Choose up to 20 files per batch. Files run sequentially so OCR does not multiply
+memory usage. Each input produces a Markdown file with the same basename;
+collisions receive a deterministic `(2)` suffix. Successful results remain
+downloadable individually and as a ZIP. An optional `combined.md` preserves the
+input order and adds an explicit source heading/comment before every document.
+
+Local history, retained source files, retry metadata, and output paths are stored
+in SQLite. Results can be compared as a unified diff. History is retained for 30
+days by default; one-time MinerU tokens are never stored.
+
+GitHub Releases build an Apple Silicon macOS app/DMG and Windows x64 NSIS/MSI
+installer. The desktop shell embeds Python and RapidOCR as a Tauri sidecar, so
+end users do not install Python separately. See [release and rollback notes](docs/RELEASE.md).
 
 ## One-command install (macOS)
 
@@ -63,10 +82,11 @@ management commands, MCP setup, and troubleshooting.
 
 ## WebUI workflow
 
-1. Drag in a document, screenshot, scanned image, or scanned PDF.
+1. Drag in one to twenty documents, screenshots, scanned images, or PDFs.
 2. Keep **OCR engine → Auto** unless you need to force an engine.
 3. Choose a **Tesseract language** preset or any installed model when needed.
-4. Review the Markdown preview and select **Download Markdown**.
+4. Optionally combine all files into one ordered Markdown document.
+5. Download individual Markdown files or the ZIP, then retry/compare from history.
 
 Conversions run as local background jobs. Scanned PDFs show the exact current
 page and total page count, while the WebUI continuously displays elapsed time.
