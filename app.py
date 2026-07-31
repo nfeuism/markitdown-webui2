@@ -34,7 +34,6 @@ from batch_service import (
     unique_markdown_name,
 )
 from converter_service import SUPPORTED_EXTENSIONS, convert_path
-from engines.registry import engine_catalog
 from history_store import HistoryStore, SCHEMA_VERSION
 from local_ocr import (
     IMAGE_EXTENSIONS,
@@ -312,8 +311,14 @@ def index():
         max_batch_files=MAX_BATCH_FILES,
         max_batch_total_mb=MAX_BATCH_TOTAL_MB,
         app_version=__version__,
-        ocr_capabilities=get_ocr_capabilities(),
+        mineru_configured=get_mineru_token() is not None,
     )
+
+
+@app.get("/ready")
+def ready():
+    """Return immediately so desktop shells can wait for the HTTP server."""
+    return jsonify({"status": "ready", "version": __version__})
 
 
 @app.get("/health")
@@ -323,13 +328,6 @@ def health():
             "status": "ok",
             "version": __version__,
             "history_schema": SCHEMA_VERSION,
-            "ocr": get_ocr_capabilities(),
-            "ocr_adapters": [
-                descriptor.__dict__
-                for descriptor in engine_catalog(
-                    normalize_tesseract_languages(None)
-                )
-            ],
             "sys_path_preview": [
                 p for p in sys.path if p
             ][:5],

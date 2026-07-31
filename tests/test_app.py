@@ -30,10 +30,19 @@ class AppTests(unittest.TestCase):
         self.upload_patch.stop()
         self.temp_directory.cleanup()
 
-    def test_health(self):
+    @patch("app.get_ocr_capabilities", side_effect=AssertionError("must stay lazy"))
+    def test_index_health_and_ready_do_not_probe_ocr(self, _capabilities):
+        index = self.client.get("/")
+        self.assertEqual(index.status_code, 200)
+        self.assertIn("正在后台检测 OCR 引擎", index.get_data(as_text=True))
+
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json()["status"], "ok")
+
+        ready = self.client.get("/ready")
+        self.assertEqual(ready.status_code, 200)
+        self.assertEqual(ready.get_json()["status"], "ready")
 
     def test_text_upload(self):
         response = self.client.post(

@@ -62,6 +62,14 @@ def _rapidocr_available() -> bool:
         return False
     if importlib.util.find_spec("onnxruntime") is None:
         return False
+    # A PyInstaller one-file desktop build maps a large set of native ONNX
+    # Runtime libraries on first import. Doing that during a capabilities
+    # request can hold Python's import lock long enough to freeze every HTTP
+    # request. The packaged dependency set is controlled by our build, so a
+    # lightweight module check is sufficient here; conversion still reports a
+    # clear engine error if the real import later fails.
+    if os.getenv("MARKITDOWN_DESKTOP") == "1":
+        return True
     # Verify the packages can actually be imported (not just metadata on disk).
     # A broken transitive dependency (e.g. Pillow _imaging C extension from a
     # conflicting venv) causes ``from rapidocr import RapidOCR`` to fail at
@@ -76,6 +84,10 @@ def _rapidocr_available() -> bool:
 
 def _rapidocr_cuda_available() -> bool:
     if not _rapidocr_available():
+        return False
+    # Current desktop installers bundle the CPU ONNX Runtime. Avoid importing
+    # it merely to ask about a provider that cannot be present.
+    if os.getenv("MARKITDOWN_DESKTOP") == "1":
         return False
     try:
         import onnxruntime as ort
