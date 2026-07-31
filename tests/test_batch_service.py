@@ -56,7 +56,9 @@ class BatchServiceTests(unittest.TestCase):
         self.assertEqual(batch["status"], "completed")
         self.assertEqual([job["output_name"] for job in batch["jobs"]], ["甲.md", "乙.md"])
         self.assertTrue(Path(batch["merged_path"]).is_file())
-        self.assertIn("文件：甲.txt", Path(batch["merged_path"]).read_text())
+        merged = Path(batch["merged_path"]).read_text(encoding="utf-8")
+        self.assertIn("甲.txt", merged)
+        self.assertIn("<!-- source: 甲.txt -->", merged)
         with zipfile.ZipFile(batch["archive_path"]) as archive:
             self.assertEqual(
                 set(archive.namelist()),
