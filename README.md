@@ -15,7 +15,7 @@ for **Claude Code, Codex, and Hermes Agent**.
 - Unlimited-OCR retained as an explicit experimental option
 - Batch conversion, same-basename Markdown output, ZIP and ordered merge
 - SQLite local history, retry, cancellation, and unified result comparison
-- Tauri desktop packaging for macOS `.app`/DMG and Windows NSIS/MSI
+- Plain local web app — open `http://localhost:5001` in a browser; no desktop `.app` or installer
 
 ## Version 1.0
 
@@ -29,9 +29,16 @@ Local history, retained source files, retry metadata, and output paths are store
 in SQLite. Results can be compared as a unified diff. History is retained for 30
 days by default; one-time MinerU tokens are never stored.
 
-GitHub Releases build an Apple Silicon macOS app/DMG and Windows x64 NSIS/MSI
-installer. The desktop shell embeds Python and RapidOCR as a Tauri sidecar, so
-end users do not install Python separately. See [release and rollback notes](docs/RELEASE.md).
+The former Tauri desktop shell (`src-tauri/`), its PyInstaller Python sidecar,
+`desktop/`, the npm tooling and the desktop release workflow have been **removed**.
+That "Mac app" was only a WebView pointing at a localhost page; the app is now
+just the web page. Open `http://localhost:5001` in any browser — no `.app`/DMG to
+install, no 20–40 second sidecar extraction, no ad-hoc signing entitlements.
+
+> Looking for a smaller rewrite? See the separate Rust single-binary implementation
+> [nfeuism/markitdown-rs](https://github.com/nfeuism/markitdown-rs): one ~4 MB binary,
+> no Python required, Apple Vision Chinese OCR built into macOS, plus an optional
+> PaddleOCR-VL-1.6 high-accuracy engine.
 
 ## One-command install (macOS)
 

@@ -15,8 +15,7 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - run: python -m unittest discover -s tests -v
-      - run: python -m compileall -q app.py batch_service.py converter_service.py desktop_sidecar.py engines history_store.py local_ocr.py mcp_server.py
-      - run: npm ci
+      - run: python -m compileall -q app.py batch_service.py converter_service.py engines history_store.py local_ocr.py mcp_server.py
       - run: node --check scripts/ui-smoke.js
       - run: bash -n install.sh install-mcp.sh scripts/bootstrap.sh
 

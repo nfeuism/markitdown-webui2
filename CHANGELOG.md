@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — desktop app removed, web UI only
+
+- Removed the Tauri 2 desktop shell (`src-tauri/`), PyInstaller Python/RapidOCR
+  sidecar (`desktop_sidecar.py`, `.spec`, `scripts/build_desktop_sidecar.py`),
+  `desktop/loading.html`, npm tooling (`package.json`, `package-lock.json`) and
+  the `desktop-release.yml` GitHub Actions workflow.
+- The macOS `.app`/DMG and Windows NSIS/MSI downloads are gone. The "Mac app"
+  was only a WebView pointing at `http://127.0.0.1:51245`; users now open the
+  WebUI directly in a browser at `http://localhost:5001`.
+- Updated CI, version tests, READMEs and release notes to match the web-only
+  layout. No changes to the conversion or OCR engines.
+- Added a pointer to the separate Rust single-binary rewrite
+  [nfeuism/markitdown-rs](https://github.com/nfeuism/markitdown-rs).
+
 ## 1.0.1 — 2026-07-31
 
 - Fixed the packaged desktop app opening to a blank page while RapidOCR and

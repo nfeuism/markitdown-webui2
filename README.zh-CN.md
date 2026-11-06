@@ -13,21 +13,26 @@ MarkItDown WebUI 2 是一个本机优先的“文件转 Markdown”工具，提�
 - 一键下载全部 Markdown 的 ZIP；可选按输入顺序合并为 `combined.md`。
 - SQLite 本机历史、失败重试、单个结果下载和任意两个结果的统一差异对比。
 - OCR 后端已拆分为 RapidOCR、Tesseract 和 Unlimited-OCR 独立适配器。
-- Tauri 桌面版将现有本机 WebUI 封装为 macOS `.app` 和 Windows 安装包。
+- 纯网页版：浏览器打开 `http://localhost:5001` 即可，不再提供桌面 `.app` 或安装包。
 
 历史记录默认保留 30 天，源文件、结果、ZIP 和数据库均只在本机。网页中临时填写的 MinerU Token 不进入历史数据库。
 
-## 桌面版
+## 纯网页版（桌面应用已移除）
 
-正式版本的 GitHub Release 提供：
+原来的 Tauri 桌面壳（`src-tauri/`）、PyInstaller Python sidecar、`desktop/`、
+npm 构建工具和桌面发布工作流都已删除。那个「Mac 应用」本质上只是一个指向本机
+网页的 WebView，现在直接用浏览器打开网页即可：
 
-- Apple 芯片 macOS：`.app` / `.dmg`
-- Windows 10/11 x64：NSIS `.exe` / MSI
+```bash
+open http://localhost:5001
+```
 
-桌面版无需用户另外安装 Python；内置的 Python/RapidOCR sidecar 只监听
-`127.0.0.1:51245`。首次启动需要释放内置运行库，可能需要几十秒。当前 macOS
-包使用 ad-hoc 签名，Windows 包尚未进行商业证书签名；发布者证书和 Apple
-公证配置见 [发布说明](docs/RELEASE.md)。
+不再需要安装 `.app` / `.dmg`、不再有首次启动几十秒的解包等待，也不再需要
+ad-hoc 签名与公证配置。发布与回滚说明见 [发布说明](docs/RELEASE.md)。
+
+> 想要更精简的版本？参见独立的 Rust 单二进制重写版
+> [nfeuism/markitdown-rs](https://github.com/nfeuism/markitdown-rs)：约 4 MB、无需 Python、
+> 直接使用 macOS 内置 Apple Vision 做中文 OCR，并可选接入 PaddleOCR-VL-1.6 高精度引擎。
 
 ## 支持的平台与 OCR
 
